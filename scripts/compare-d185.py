@@ -25,9 +25,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("captures", type=Path, nargs="*")
+    parser.add_argument(
+        "--bytes", action="store_true",
+        help="compare equal-sized payloads without assuming a native profile layout",
+    )
     args = parser.parse_args()
 
+    if args.bytes and not args.captures:
+        parser.error("--bytes requires at least one comparison capture")
+
     try:
+        if args.bytes:
+            baseline = args.baseline.read_bytes()
+            for path in args.captures:
+                capture = path.read_bytes()
+                if len(capture) != len(baseline):
+                    raise ValueError(f"{path}: expected {len(baseline)} bytes, got {len(capture)}")
+                print(f"{path}:")
+                if capture == baseline:
+                    print("  identical")
+                for offset, (before, after) in enumerate(zip(baseline, capture)):
+                    if before != after:
+                        print(f"  byte 0x{offset:03x}: {before:02x} -> {after:02x}")
+            return
+
         header, identifier, words = read_profile(args.baseline)
         print(f"{args.baseline}: {identifier!r}, {len(words)} words at 0x{len(header):03x}")
         if not args.captures:
