@@ -84,8 +84,8 @@ overwrite a field with different semantics.
 
    The script reports every changed header byte and trailing word. Compare
    camera reads with reads and host writes with writes. If the host writes
-   a different-sized payload, record it as a separate profile format before
-   deciding how to decode or construct it.
+   a different-sized payload, record it as a separate format. Compare its
+   equal-sized variants with `--bytes` before deciding how to decode it.
 4. Once the capture method produces repeatable differences, vary one field
    at a time from a documented baseline. Cover exposure and signed tone
    controls with positive and negative values, DR100/200/400 where the RAF
