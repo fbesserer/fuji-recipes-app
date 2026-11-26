@@ -18,3 +18,5 @@ RUN yes | sdkmanager --licenses >/dev/null \
     && useradd --create-home --shell /bin/bash developer \
     && chown -R developer:developer "$ANDROID_HOME"
 USER developer
+
+RUN sdkmanager 'build-tools;36.0.0'
