@@ -12,7 +12,7 @@ for the Lab's existing profile export.
 A successful patch is written to `0xD185`. The session then sets the
 model-specific `0xD183` trigger, waits for a new object, downloads the
 thumbnail or JPEG, and cleans up the conversion object. The trigger is
-model-gated independently of the adapter. Both gates currently exclude X-T5.
+model-gated independently of the adapter. X-T5 has a partial adapter for the captured profile and two film simulations.
 
 ## Captured X-T5 profile
 
@@ -36,9 +36,9 @@ UTF-16LE identifier `FF179502`. Interpreting the tail using the app's
 | Color Chrome FX Blue | 25 | `0x261` | 1 |
 | Clarity | 27 | `0x269` | 0 |
 
-These are observed values at candidate offsets. The capture lacks the
-corresponding conversion settings, so no writable recipe field or checksum
-behavior has been verified for this X-T5 profile. In particular, exposure
+These were candidate offsets from the first export. The controlled captures
+below establish the film simulation field. Checksum behavior and the other
+recipe fields remain unverified. In particular, exposure
 offset `0x20d` is also the image-quality slot in libfuji's parser, and differs
 from 2 to 3 between its X-T5 examples. Copying the existing adapter could
 overwrite a field with different semantics.
@@ -61,7 +61,26 @@ overwrite a field with different semantics.
   `0xD02E`. Those probes do not establish offsets inside the RAW profile.
   [libgphoto2 camera configuration](https://github.com/gphoto/libgphoto2/blob/6d5c61ef7687b74fe792e4aeae7fc40f2ad42d88/camlibs/ptp2/config.c)
 
-## First calibration pass
+## Controlled captures
+
+Two Provia conversions and one Velvia conversion were captured in X RAW
+Studio. The two Provia writes are byte-identical. Velvia changes only the
+little-endian word at `0x21d`, from 1 to 2.
+
+All three `0xD185` writes are 629 bytes. Their matching 625-byte reads after
+conversion equal the first 625 bytes of the write, and each write ends in
+four zero bytes. The identifier length in the X RAW Studio writes and
+reads is 9, including the UTF-16 NUL. The original Lab read uses length 8
+and already has zeros at the terminator positions. The adapter accepts both
+captured read forms for `FF179502`, sets the write length byte to 9, and
+appends the zero word. The tests compare complete writes to captured payloads.
+
+The camera accepted `0xD185` and the subsequent `0xD183` write of `01 00`
+with PTP response `0x2001` in all three runs. X RAW Studio then fetched a new
+object with a JPEG signature. The app uses trigger 1 for X-T5. An Android
+hardware test is still required to verify the Lab path on the physical body.
+
+## Capturing further calibration data
 
 1. In Fujifilm X RAW Studio, connect the X-T5 in USB RAW CONV. / BACKUP RESTORE
    mode. Use the same RAF and firmware throughout. Capture the USB session
@@ -102,17 +121,13 @@ overwrite a field with different semantics.
 
 ## Adapter and acceptance
 
-- In `RawDevelopmentProfile.kt`, add X-T5 dispatch for the observed model,
-  identifier and validated layout only after the format is established.
-  Reuse the existing copy-and-patch mechanism and recipe encoders where
-  probes agree. Keep unproven fields and native bytes intact. Validate the
-  accepted field ranges and encodings against the controlled captures.
-- In `RawFieldSupport.kt`, expose only the field IDs that the X-T5 adapter can
-  write. Keep the Lab's existing capture flow and the model gate for unknown
-  profiles.
-- In `RawDevelopmentSession.kt`, register the trigger value only once the
-  X-T5 trace and returned JPEG substantiate it. Reuse the existing upload,
-  fetch and cleanup path.
+- Extend the X-T5 dispatch in `RawDevelopmentProfile.kt` as additional
+  fields and enum values are verified. Preserve the native words for
+  unsupported settings and validate each encoding against a controlled capture.
+- Extend the Lab's supported field IDs and film options in `RawFieldSupport.kt`
+  alongside the adapter. Unexpected profiles still use the calibration export.
+- Keep using the existing upload, trigger, fetch and cleanup path in
+  `RawDevelopmentSession.kt`.
 - Add fixture tests for each enabled field, byte preservation and rejection
   of unexpected identifiers, lengths and counts. Test on the camera in
   order: unchanged native settings, one setting, then a combined recipe.

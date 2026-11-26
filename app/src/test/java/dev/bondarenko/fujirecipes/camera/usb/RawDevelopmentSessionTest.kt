@@ -11,6 +11,8 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Base64
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -76,13 +78,12 @@ class RawDevelopmentSessionTest {
     }
 
     @Test
-    fun `exports the captured X-T5 profile without writing or triggering conversion`() {
+    fun `returns an unrecognised X-T5 profile without writing or triggering conversion`() {
         val camera = FakeCamera(
             model = "X-T5",
             propertyCodes = listOf(RAW_PROFILE_PROPERTY, RAW_CONVERSION_TRIGGER_PROPERTY),
         )
-        val encoded = checkNotNull(javaClass.getResource("/camera/raw/x-t5-d185.b64")).readText()
-        val profile = Base64.getMimeDecoder().decode(encoded)
+        val profile = profileFixture("x-t5-d185").apply { this[3] = 'X'.code.toByte() }
         camera.propertyValues[RAW_PROFILE_PROPERTY] = profile
         val session = openSession(camera)
         val directory = createTempDirectory("raw-session-test").toFile()
@@ -102,6 +103,55 @@ class RawDevelopmentSessionTest {
             it.property == RAW_PROFILE_PROPERTY || it.property == RAW_CONVERSION_TRIGGER_PROPERTY
         })
     }
+
+    @Test
+    fun `writes the exact X RAW Studio profile and trigger for X-T5`() {
+        for (capture in listOf("x-t5-d185", "x-t5-provia-d185-read")) {
+            for (simulation in listOf("provia", "velvia")) {
+                val camera = FakeCamera(
+                    model = "X-T5",
+                    propertyCodes = listOf(RAW_PROFILE_PROPERTY, RAW_CONVERSION_TRIGGER_PROPERTY),
+                )
+                val base = profileFixture(capture)
+                camera.propertyValues[RAW_PROFILE_PROPERTY] = base
+                val jpeg = testJpeg(7728, 5152)
+                camera.afterPropertyWrite = { property, _ ->
+                    if (property == RAW_CONVERSION_TRIGGER_PROPERTY) {
+                        camera.objectInfos[94] = byteArrayOf(1)
+                        camera.objects[94] = jpeg
+                    }
+                }
+                val directory = createTempDirectory("raw-session-test").toFile()
+                val settings = buildJsonObject {
+                    put("filmSimulation", simulation)
+                    put("exposureCompensation", 1.0)
+                    put("highlightTone", -1.5)
+                }
+
+                val result = RawLabSession().render(
+                    openSession(camera), directory.rafFile(), settings, directory.resolve("result.jpg"),
+                )
+
+                assertContentEquals(jpeg, result.jpeg.readBytes())
+                assertEquals(listOf("filmSimulation"), result.patch.appliedFields)
+                assertContentEquals(profileFixture(capture), base)
+                assertEquals(
+                    listOf(RAW_PROFILE_PROPERTY, RAW_CONVERSION_TRIGGER_PROPERTY),
+                    camera.writes.map { it.property },
+                )
+                assertContentEquals(
+                    profileFixture("x-t5-$simulation-d185-write"), camera.writes[0].payload,
+                )
+                assertEquals(1, unpackU16(camera.writes[1].payload))
+                assertFalse(camera.objects.containsKey(94))
+            }
+        }
+    }
+
+    private fun profileFixture(name: String): ByteArray =
+        Base64.getMimeDecoder().decode(
+            checkNotNull(javaClass.getResource("/camera/raw/$name.b64")).readText(),
+        )
 
     @Test
     fun `uses trigger zero with the captured X-T50 profile`() {
