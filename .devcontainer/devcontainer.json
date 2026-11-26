@@ -1,0 +1,5 @@
+{
+  "name": "Fuji Recipes Android",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "developer"
+}
