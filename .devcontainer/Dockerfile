@@ -14,7 +14,7 @@ RUN mkdir -p "$ANDROID_HOME/cmdline-tools" \
     && rm /tmp/sdk.zip
 
 RUN yes | sdkmanager --licenses >/dev/null \
-    && sdkmanager 'platform-tools' 'platforms;android-37' 'ndk;28.2.13676358' 'cmake;3.22.1' \
+    && sdkmanager 'platform-tools' 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1' \
     && useradd --create-home --shell /bin/bash developer \
     && chown -R developer:developer "$ANDROID_HOME"
 USER developer
