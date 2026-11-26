@@ -76,6 +76,34 @@ class RawDevelopmentSessionTest {
     }
 
     @Test
+    fun `exports the captured X-T5 profile without writing or triggering conversion`() {
+        val camera = FakeCamera(
+            model = "X-T5",
+            propertyCodes = listOf(RAW_PROFILE_PROPERTY, RAW_CONVERSION_TRIGGER_PROPERTY),
+        )
+        val encoded = checkNotNull(javaClass.getResource("/camera/raw/x-t5-d185.b64")).readText()
+        val profile = Base64.getMimeDecoder().decode(encoded)
+        camera.propertyValues[RAW_PROFILE_PROPERTY] = profile
+        val session = openSession(camera)
+        val directory = createTempDirectory("raw-session-test").toFile()
+
+        val error = assertFailsWith<RawProfileCalibrationRequired> {
+            RawLabSession().render(
+                session,
+                directory.rafFile(),
+                Recipe("r1", "Test").settings,
+                directory.resolve("result.jpg"),
+            )
+        }
+
+        assertContentEquals(profile, error.profile)
+        assertEquals("X-T5", error.cameraModel)
+        assertFalse(camera.writes.any {
+            it.property == RAW_PROFILE_PROPERTY || it.property == RAW_CONVERSION_TRIGGER_PROPERTY
+        })
+    }
+
+    @Test
     fun `uses trigger zero with the captured X-T50 profile`() {
         val camera = xT50Camera(handle = 92)
         val session = openSession(camera)
