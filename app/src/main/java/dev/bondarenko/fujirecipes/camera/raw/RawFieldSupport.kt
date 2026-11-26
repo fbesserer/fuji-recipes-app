@@ -17,9 +17,14 @@ import dev.bondarenko.fujirecipes.camera.CameraModels
  */
 fun rawSupportedFieldIds(cameraModel: String?): Set<String> =
     when (cameraModel?.let(CameraModels::normaliseModel)) {
+        "XT5" -> setOf("filmSimulation")
         "X100VI", "XT50" -> NATIVE_625_FIELD_IDS
         else -> emptySet()
     }
+
+/** A restricted set when only some film simulation codes are calibrated for a model. */
+fun rawFilmSimulationOptions(cameraModel: String?): Set<String>? =
+    XT5_FILM_SIMULATION_CODES.keys.takeIf { cameraModel?.let(CameraModels::normaliseModel) == "XT5" }
 
 /** Whether this build carries a RAW recipe mapping for the model at all. */
 fun isRawDevelopmentCalibrated(cameraModel: String?): Boolean =

@@ -46,6 +46,13 @@ class RawFieldSupportTest {
     }
 
     @Test
+    fun `X-T5 exposes only its calibrated film simulations`() {
+        assertEquals(setOf("filmSimulation"), rawSupportedFieldIds("X-T5"))
+        assertEquals(setOf("provia", "velvia"), rawFilmSimulationOptions("X-T5"))
+        assertEquals(null, rawFilmSimulationOptions("X-T50"))
+    }
+
+    @Test
     fun `an uncalibrated body supports nothing`() {
         assertEquals(emptySet(), rawSupportedFieldIds("X-T4"))
         assertEquals(emptySet(), rawSupportedFieldIds(null))

@@ -22,7 +22,7 @@ data class RawProfilePatch(
 class UnsupportedRawProfile(message: String) : Exception(message)
 
 /**
- * Patches only native 625-byte layouts selected by an exact camera/profile adapter.
+ * Patches native profiles through a model-specific adapter.
  * Sharing a processor generation is never sufficient: X-T50 is additionally pinned to the
  * processor identifier captured from the physical body used for its fixture.
  */
@@ -33,6 +33,7 @@ fun patchRawDevelopmentProfile(
 ): RawProfilePatch {
     return when (CameraModels.normaliseModel(cameraModel)) {
         "X100VI" -> patchNative625(base, settings)
+        "XT5" -> patchXT5(base, settings)
         "XT50" -> {
             val identifier = nativeProfileIdentifier(base)
             if (base.size != 625 || parameterCount(base) != 29 || identifier != "FF189504") {
@@ -57,6 +58,31 @@ fun patchRawDevelopmentProfile(
     base: ByteArray,
     recipe: Recipe,
 ): RawProfilePatch = patchRawDevelopmentProfile(cameraModel, base, recipe.settings)
+
+internal val XT5_FILM_SIMULATION_CODES = mapOf("provia" to 1, "velvia" to 2)
+
+private fun patchXT5(base: ByteArray, settings: JsonObject): RawProfilePatch {
+    val identifier = nativeProfileIdentifier(base)
+    if (base.size != 625 || parameterCount(base) != 29 || identifier != "FF179502" ||
+        (base[2].toInt() !in 8..9) || base[19] != 0.toByte() || base[20] != 0.toByte()
+    ) {
+        throw UnsupportedRawProfile(
+            "X-T5 returned an unrecognised RAW profile " +
+                "(${base.size} bytes, identifier ${identifier ?: "missing"}).",
+        )
+    }
+
+    // X RAW Studio writes a NUL-inclusive identifier and one extra zero word.
+    val bytes = base.copyOf(629)
+    bytes[2] = 9
+    val code = XT5_FILM_SIMULATION_CODES[RawSettings(settings).filmSimulation]
+    if (code != null) {
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putInt(0x21d, code)
+    }
+    val applied = if (code == null) emptyList() else listOf("filmSimulation")
+    val preserved = (NATIVE_625_FIELD_IDS + RAW_UNRENDERED_FIELD_IDS - applied.toSet()).toList()
+    return RawProfilePatch(bytes, applied, preserved)
+}
 
 private fun patchNative625(base: ByteArray, settings: JsonObject): RawProfilePatch {
     if (base.size != 625) {

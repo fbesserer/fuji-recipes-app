@@ -240,6 +240,8 @@ private fun conversionTrigger(cameraModel: String): Int =
         // returned JPEG dimensions are surfaced so this can be checked against rawji's
         // newer claim that 1 selects full resolution.
         "XT50" -> 0
+        // X RAW Studio sent 1 for all three captured X-T5 JPEG conversions.
+        "XT5" -> 1
         else -> throw RawDevelopmentError(
             "The full-resolution conversion trigger has not been verified for $cameraModel.",
         )
