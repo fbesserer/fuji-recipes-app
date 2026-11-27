@@ -11,9 +11,11 @@ import dev.bondarenko.fujirecipes.camera.ptp.UsbTransferDirection
 import dev.bondarenko.fujirecipes.camera.ptp.ResponseCode
 import dev.bondarenko.fujirecipes.camera.raw.RAW_CONVERSION_TRIGGER_PROPERTY
 import dev.bondarenko.fujirecipes.camera.raw.RAW_PROFILE_PROPERTY
+import dev.bondarenko.fujirecipes.data.photo.SyntheticJpeg
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Base64
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -98,6 +100,35 @@ class RawLabSessionTest {
         lab.render(session, directory.raf("two.raf"), JsonObject(emptyMap()), directory.resolve("b.jpg"))
 
         assertEquals(2, camera.uploadCount)
+    }
+
+    @Test
+    fun `X-T5 uses the RAF capture DR on every conversion and refreshes it on upload`() {
+        val profile = Base64.getDecoder().decode(
+            checkNotNull(javaClass.getResource("/camera/raw/x-t5-vision3-d185-dr-read.b64")).readText().trim(),
+        )
+        val camera = renderingCamera("X-T5", profile).apply { echoWrites = false }
+        val session = openSession(camera)
+        val lab = RawLabSession()
+        val directory = createTempDirectory("raw-lab-test").toFile()
+        try {
+            val dr200 = directory.xt5Raf(200)
+            val dr100 = directory.xt5Raf(100)
+            val request = settingsWith("dynamicRange", "dr200")
+            lab.render(session, dr200, request, directory.resolve("a.jpg"))
+            lab.render(session, dr200, request, directory.resolve("b.jpg"))
+            lab.render(session, dr100, request, directory.resolve("c.jpg"))
+            lab.render(session, dr100, settingsWith("dynamicRange", "dr-auto"), directory.resolve("d.jpg"))
+
+            val written = camera.writes.filter { it.property == RAW_PROFILE_PROPERTY }
+            val nativeDr = ByteBuffer.wrap(profile).order(ByteOrder.LITTLE_ENDIAN).getInt(0x215)
+            assertEquals(listOf(200, 200, 100, nativeDr), written.map {
+                ByteBuffer.wrap(it.payload).order(ByteOrder.LITTLE_ENDIAN).getInt(0x215)
+            })
+            assertEquals(2, camera.uploadCount)
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test
@@ -235,12 +266,12 @@ class RawLabSessionTest {
     private fun openSession(camera: FakeCamera): PtpSession =
         PtpSession(PtpTransport(camera)).also { it.open() }
 
-    /** A body that produces one new object per conversion trigger, as the X100VI adapter expects. */
-    private fun renderingCamera(): FakeCamera = FakeCamera(
-        model = "X100VI",
+    /** A body that produces one new object per conversion trigger. */
+    private fun renderingCamera(model: String = "X100VI", profile: ByteArray = nativeProfile()): FakeCamera = FakeCamera(
+        model = model,
         propertyCodes = listOf(RAW_PROFILE_PROPERTY, RAW_CONVERSION_TRIGGER_PROPERTY),
     ).apply {
-        propertyValues[RAW_PROFILE_PROPERTY] = nativeProfile()
+        propertyValues[RAW_PROFILE_PROPERTY] = profile
         var handle = 100
         afterPropertyWrite = { property, _ ->
             if (property == RAW_CONVERSION_TRIGGER_PROPERTY) {
@@ -253,6 +284,18 @@ class RawLabSessionTest {
 
     private fun File.raf(name: String = "source.raf"): File =
         resolve(name).apply { writeBytes(byteArrayOf(9, 8, 7)) }
+
+    private fun File.xt5Raf(captureDr: Int): File {
+        val preview = SyntheticJpeg.fujifilm(
+            tags = listOf(SyntheticJpeg.u16(5122, 0), SyntheticJpeg.u16(5123, captureDr)),
+            model = "X-T5",
+        )
+        val header = ByteBuffer.allocate(108)
+        header.put("FUJIFILMCCD-RAW ".toByteArray(Charsets.US_ASCII))
+        header.putInt(84, header.capacity())
+        header.putInt(88, preview.size)
+        return resolve("dr$captureDr.raf").apply { writeBytes(header.array() + preview) }
+    }
 
     private fun settingsWith(key: String, value: String): JsonObject =
         buildJsonObject { put(key, value) }
