@@ -123,6 +123,25 @@ class RawLabStateTest {
     }
 
     @Test
+    fun `switching RAFs keeps shared settings and only shows that RAF's preview`() {
+        val first = RawLabSource(File("first.raf"), "first.raf", 200, null)
+        val second = RawLabSource(File("second.raf"), "second.raf", 100, null)
+        val batch = RawLabState().withSources(listOf(first, second))
+        val developed = batch.renderStarted().renderSucceeded(result(), batch.settings)
+
+        val switched = developed.selectSource(1)
+        assertEquals(second.file, switched.raf)
+        assertEquals(100, switched.captureDynamicRange)
+        assertEquals(developed.settings, switched.settings)
+        assertEquals(null, switched.preview)
+        assertTrue(switched.shouldAutoRender())
+
+        val returned = switched.selectSource(0)
+        assertEquals(developed.preview, returned.preview)
+        assertFalse(returned.shouldAutoRender())
+    }
+
+    @Test
     fun `only a full-resolution render is the finished file`() {
         // Saving is what asks for a full render, so a preview-sized frame must never present
         // itself as the JPEG worth keeping.
@@ -135,6 +154,7 @@ class RawLabStateTest {
 
         val full = started.renderSucceeded(result(jpeg), started.settings)
         assertTrue(full.hasFullResolutionPreview)
+        assertFalse(full.withSetting("clarity", JsonPrimitive(2)).hasFullResolutionPreview)
 
         val thumbnail = started.renderSucceeded(
             result(jpeg).copy(quality = RawRenderQuality.PREVIEW, fromThumbnail = true),

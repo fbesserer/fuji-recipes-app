@@ -14,6 +14,13 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
+data class RawLabSource(
+    val file: File,
+    val name: String,
+    val captureDynamicRange: Int?,
+    val original: File?,
+)
+
 /** How far a RAF has got into the app's own cache, before the camera is involved at all. */
 data class RawImportProgress(val written: Long, val total: Long?)
 
@@ -86,6 +93,9 @@ data class RawLabState(
     /** The settings behind the last JPEG written out, or null if none has been this session. */
     val savedSettings: JsonObject? = null,
     val captureDynamicRange: Int? = null,
+    val sources: List<RawLabSource> = emptyList(),
+    val sourceIndex: Int = 0,
+    val previews: Map<File, RawLabPreview> = emptyMap(),
 ) {
     val hasRaf: Boolean get() = raf != null
 
@@ -105,14 +115,14 @@ data class RawLabState(
      * finished JPEG: when this is false, Save renders one first.
      */
     val hasFullResolutionPreview: Boolean
-        get() = preview?.isFullResolution == true && preview.file.isFile
+        get() = preview?.isFullResolution == true && !isPreviewStale && preview.file.isFile
 
     /**
      * Whether leaving would lose work: something was edited or rendered, and no JPEG of the
      * current settings has been saved. A RAF merely opened loses nothing worth asking about.
      */
     val hasUnsavedChanges: Boolean
-        get() = hasRaf && (isDirty || preview != null) && settings != savedSettings
+        get() = hasRaf && (isDirty || preview != null || previews.isNotEmpty()) && settings != savedSettings
 
     /**
      * What the applicability predicates get to look at.
@@ -170,8 +180,28 @@ data class RawLabState(
         savedSettings = null,
     )
 
-    fun withoutRaf(): RawLabState =
-        copy(raf = null, rafName = "", importing = null, preview = null, calibration = null, captureDynamicRange = null)
+    fun withSources(sources: List<RawLabSource>): RawLabState =
+        copy(sources = sources, previews = emptyMap(), savedSettings = null).selectSource(0)
+
+    fun selectSource(index: Int): RawLabState {
+        val source = sources[index]
+        return copy(
+            sourceIndex = index,
+            raf = source.file,
+            rafName = source.name,
+            captureDynamicRange = source.captureDynamicRange,
+            importing = null,
+            preview = previews[source.file],
+            error = null,
+            consecutiveFailures = 0,
+        )
+    }
+
+    fun withoutRaf(): RawLabState = copy(
+        raf = null, rafName = "", importing = null, preview = null, calibration = null,
+        captureDynamicRange = null, sources = emptyList(), sourceIndex = 0, previews = emptyMap(),
+        autoPreview = true, savedSettings = null, error = null,
+    )
 
     fun withSetting(fieldId: String, value: JsonElement?): RawLabState {
         val next = settings.toMutableMap()
@@ -215,22 +245,25 @@ data class RawLabState(
     fun stage(stage: RawDevelopmentStage): RawLabState =
         if (rendering == null) this else copy(rendering = stage)
 
-    fun renderSucceeded(result: RawDevelopmentResult, renderedSettings: JsonObject): RawLabState =
-        copy(
+    fun renderSucceeded(result: RawDevelopmentResult, renderedSettings: JsonObject): RawLabState {
+        val renderedPreview = RawLabPreview(
+            file = result.jpeg,
+            settings = renderedSettings,
+            width = result.width,
+            height = result.height,
+            appliedFields = result.patch.appliedFields,
+            preservedFields = result.patch.preservedFields,
+            quality = result.quality,
+            fromThumbnail = result.fromThumbnail,
+        )
+        return copy(
             rendering = null,
             consecutiveFailures = 0,
             error = null,
-            preview = RawLabPreview(
-                file = result.jpeg,
-                settings = renderedSettings,
-                width = result.width,
-                height = result.height,
-                appliedFields = result.patch.appliedFields,
-                preservedFields = result.patch.preservedFields,
-                quality = result.quality,
-                fromThumbnail = result.fromThumbnail,
-            ),
+            preview = renderedPreview,
+            previews = raf?.let { previews + (it to renderedPreview) } ?: previews,
         )
+    }
 
     /**
      * A failed render keeps the last picture: it is still the most recent true answer, and

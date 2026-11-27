@@ -2,6 +2,7 @@ package dev.bondarenko.fujirecipes.ui.lab
 
 import android.content.ContentResolver
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
@@ -19,14 +20,19 @@ import dev.bondarenko.fujirecipes.camera.usb.RawRenderQuality
 import dev.bondarenko.fujirecipes.core.AppContainer
 import dev.bondarenko.fujirecipes.core.store.RawDevelopmentCache
 import dev.bondarenko.fujirecipes.data.lab.RawLabCalibration
+import dev.bondarenko.fujirecipes.data.lab.RawLabSource
+import dev.bondarenko.fujirecipes.data.raweditor.readRafPreview
 import dev.bondarenko.fujirecipes.data.lab.RawLabState
 import dev.bondarenko.fujirecipes.data.lab.RawLabWorkspace
 import dev.bondarenko.fujirecipes.data.model.Recipe
 import dev.bondarenko.fujirecipes.data.repo.RecipeRepository
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +55,8 @@ data class RawLabUiState(
     val recipes: List<Recipe> = emptyList(),
     val isLibraryLoaded: Boolean = false,
     val isSaving: Boolean = false,
+    val isSavePickerOpen: Boolean = false,
+    val batchExportPosition: Int? = null,
     val message: String? = null,
     /**
      * Bumped when a full-resolution file is ready to be written somewhere.
@@ -98,13 +106,19 @@ class RawLabViewModel(
             recipes = library.recipes,
             isLibraryLoaded = library.hasLoaded,
             isSaving = extra.isSaving,
+            isSavePickerOpen = extra.isSavePickerOpen,
+            batchExportPosition = extra.batchExportPosition,
             message = extra.message,
             saveTicket = extra.saveTicket,
             isRenderingForSave = extra.saveWhenRendered,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RawLabUiState())
 
-    private var renderJob: Job? = null
+    private var previewJob: Job? = null
+    private var settledPage: Int? = workspace.current.sourceIndex
+    private val isExportBusy: Boolean
+        get() = transient.value.let { it.isSaving || it.isSavePickerOpen || it.saveWhenRendered }
+
 
     /** Set while a full render is running only because someone asked to save the result. */
     private var saveWhenRendered: Boolean
@@ -143,66 +157,95 @@ class RawLabViewModel(
     }
 
     private fun maybeAutoRender() {
+        if (isExportBusy || !activateSettledPage()) return
         // No camera, no attempt: a render that cannot start would only count as a failure.
-        if ((controller.state.value as? CameraState.Connected)?.transport == dev.bondarenko.fujirecipes.camera.CameraTransport.USB && workspace.current.shouldAutoRender()) {
+        if (isUsbConnected() && workspace.current.shouldAutoRender()) {
             render(RawRenderQuality.PREVIEW)
         }
+    }
+
+    fun onPreviewPageSettled(index: Int?) {
+        settledPage = index
+        maybeAutoRender()
+    }
+
+    private fun activateSettledPage(): Boolean {
+        val index = settledPage ?: return false
+        val current = workspace.current
+        if (current.isRendering || current.importing != null || current.calibration != null) return false
+        if (index != current.sourceIndex && index in current.sources.indices) {
+            workspace.update { it.selectSource(index) }
+        }
+        return index == workspace.current.sourceIndex
     }
 
     fun connect() = controller.connect()
 
     // ─── Choosing what to develop ───────────────────────────────────────────
 
-    fun selectRaf(uriText: String) {
+    fun selectRaf(uriTexts: List<String>) {
+        if (uriTexts.isEmpty() || workspace.current.importing != null || workspace.current.hasRaf) return
+        workspace.update { it.importing(null) }
         viewModelScope.launch {
-            val uri = uriText.toUri()
-            val metadata = readMetadata(uri)
-            workspace.update { it.importing(metadata.length) }
-            val (imported, captureDynamicRange) = runCatching {
+            val imported = try {
                 withContext(Dispatchers.IO) {
-                    val input = contentResolver.openInputStream(uri)
-                        ?: error("The selected file could not be opened.")
-                    val raf = input.use {
-                        // Reported in steps, not per buffer: the cache calls back every 8 KB,
-                        // which for a 40 MB RAF is several thousand recompositions of a bar
-                        // that moves a pixel.
-                        var reported = 0L
-                        cache.importRaf(metadata.name, it, metadata.length) { written, total ->
-                            if (written - reported >= IMPORT_PROGRESS_STEP_BYTES || written == total) {
-                                reported = written
-                                workspace.update { state -> state.importProgress(written, total) }
-                            }
-                        }
-                    }
-                    raf to readXt5CaptureDynamicRange(raf)
+                    uriTexts.distinct().map { importRaf(it.toUri()) }
                 }
-            }.getOrElse { error ->
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                cache.clear()
                 workspace.update {
                     it.copy(importing = null)
-                        .withError(error.message ?: "The selected RAF could not be read.")
+                        .withError(error.message ?: "The selected RAF files could not be read.")
                 }
+                transient.update { it.copy(message = workspace.current.error) }
                 return@launch
             }
-            cache.clearRenders()
-            workspace.update { it.withRaf(imported, metadata.name, captureDynamicRange) }
+            settledPage = 0
+            workspace.update { it.withSources(imported) }
             maybeAutoRender()
         }
     }
 
+    private fun importRaf(uri: Uri): RawLabSource {
+        val metadata = readMetadata(uri)
+        workspace.update { it.importing(metadata.length) }
+        val input = contentResolver.openInputStream(uri)
+            ?: error("The selected file could not be opened.")
+        val raf = input.use {
+            var reported = 0L
+            cache.importRaf(UUID.randomUUID().toString(), it, metadata.length) { written, total ->
+                if (written - reported >= IMPORT_PROGRESS_STEP_BYTES || written == total) {
+                    reported = written
+                    workspace.update { state -> state.importProgress(written, total) }
+                }
+            }
+        }
+        val embedded = runCatching { readRafPreview(raf) }.getOrNull()
+        val original = embedded?.let {
+            File(raf.parentFile, "${raf.nameWithoutExtension}-original.jpg").apply { writeBytes(it) }
+        }
+        return RawLabSource(raf, metadata.name, readXt5CaptureDynamicRange(raf), original)
+    }
+
     fun chooseAnotherRaf() {
-        saveWhenRendered = false
-        renderJob?.cancel()
+        if (isExportBusy || workspace.current.isRendering) return
         cache.clear()
         workspace.update { it.withoutRaf() }
     }
 
     /** Everything goes: the RAF, the settings, the picture. */
     fun discard() {
-        saveWhenRendered = false
-        renderJob?.cancel()
-        cache.clear()
-        workspace.reset()
-        transient.value = TransientState()
+        if (isExportBusy) return
+        settledPage = null
+        viewModelScope.launch {
+            // USB can still be reading the cached RAF until the cancelled render returns.
+            previewJob?.cancelAndJoin()
+            cache.clear()
+            workspace.reset()
+            transient.value = TransientState()
+        }
     }
 
     // ─── Editing ────────────────────────────────────────────────────────────
@@ -236,6 +279,7 @@ class RawLabViewModel(
 
     /** The retry after automatic rendering gave up: switch it back on and render now. */
     fun retryPreview() {
+        if (isExportBusy || !activateSettledPage()) return
         workspace.update { it.withAutoPreview(true) }
         render(RawRenderQuality.PREVIEW)
     }
@@ -250,11 +294,17 @@ class RawLabViewModel(
      */
     fun requestJpegSave() {
         val current = workspace.current
+        if (isExportBusy || !current.canRender) return
+        if (current.sources.size > 1) {
+            if (isUsbConnected()) issueSaveTicket()
+            else transient.update { it.copy(message = "Connect the camera to export the batch.") }
+            return
+        }
         if (current.hasFullResolutionPreview) {
             issueSaveTicket()
             return
         }
-        if (!current.canRender) {
+        if (!isUsbConnected()) {
             transient.update {
                 it.copy(message = "Connect the camera to render a full-resolution JPEG.")
             }
@@ -265,14 +315,14 @@ class RawLabViewModel(
     }
 
     private fun issueSaveTicket() {
-        transient.update { it.copy(saveTicket = (it.saveTicket ?: 0) + 1) }
+        transient.update { it.copy(saveTicket = 1, isSavePickerOpen = true) }
     }
 
     fun clearSaveTicket() {
         transient.update { it.copy(saveTicket = null) }
     }
 
-    fun render(quality: RawRenderQuality) {
+    private fun render(quality: RawRenderQuality) {
         val current = workspace.current
         val raf = current.raf ?: return
         if (!current.canRender) {
@@ -280,7 +330,7 @@ class RawLabViewModel(
             return
         }
 
-        renderJob = viewModelScope.launch {
+        previewJob = viewModelScope.launch {
             workspace.update { it.renderStarted() }
             // Snapshotted after the transition, so the picture is labelled with exactly the
             // settings that produced it however much they change while the camera works.
@@ -290,7 +340,7 @@ class RawLabViewModel(
                 val result = controller.renderRawInLab(raf, rendered, output, quality) { stage ->
                     workspace.update { it.stage(stage) }
                 }
-                cache.clearRenders(keep = result.jpeg)
+                workspace.current.preview?.file?.takeIf { it != result.jpeg }?.delete()
                 workspace.update { it.renderSucceeded(result, rendered) }
                 if (saveWhenRendered) {
                     saveWhenRendered = false
@@ -332,6 +382,7 @@ class RawLabViewModel(
 
     /** Writes the rendered file to wherever the document picker pointed. */
     fun saveJpeg(destination: Uri) {
+        closeSavePicker()
         val preview = workspace.current.preview ?: return
         val source = preview.file
         viewModelScope.launch {
@@ -354,8 +405,85 @@ class RawLabViewModel(
                     },
                 )
             }
+            maybeAutoRender()
         }
     }
+
+    fun cancelSave() {
+        closeSavePicker()
+        maybeAutoRender()
+    }
+
+    private fun closeSavePicker() {
+        transient.update { it.copy(isSavePickerOpen = false) }
+    }
+
+    fun saveBatch(destination: Uri) {
+        closeSavePicker()
+        val current = workspace.current
+        if (current.sources.size < 2 || !current.canRender) return
+        transient.update { it.copy(isSaving = true, saveWhenRendered = true, message = null) }
+        viewModelScope.launch {
+            var saved = 0
+            var failure: String? = null
+            try {
+                val folder = DocumentsContract.buildDocumentUriUsingTree(
+                    destination, DocumentsContract.getTreeDocumentId(destination),
+                )
+                for (source in current.sources) {
+                    transient.update { it.copy(batchExportPosition = saved + 1) }
+                    workspace.update { it.renderStarted() }
+                    val output = cache.renderFile(source.file, workspace.current.serial)
+                    try {
+                        val result = controller.renderRawInLab(
+                            source.file, current.settings, output, RawRenderQuality.FULL,
+                        ) { stage -> workspace.update { it.stage(stage) } }
+                        check(result.quality == RawRenderQuality.FULL && !result.fromThumbnail) {
+                            "The camera did not return a full-resolution JPEG."
+                        }
+                        withContext(Dispatchers.IO) {
+                            val name = source.name.substringBeforeLast('.').ifEmpty { "developed" }
+                            val document = DocumentsContract.createDocument(
+                                contentResolver, folder, "image/jpeg", "$name.jpg",
+                            ) ?: error("The JPEG could not be created.")
+                            try {
+                                contentResolver.openOutputStream(document)?.use { sink ->
+                                    result.jpeg.inputStream().use { it.copyTo(sink) }
+                                } ?: error("The JPEG could not be written.")
+                            } catch (error: Exception) {
+                                runCatching { DocumentsContract.deleteDocument(contentResolver, document) }
+                                throw error
+                            }
+                        }
+                        saved++
+                    } finally {
+                        output.delete()
+                    }
+                }
+                workspace.update { it.jpegSaved(current.settings) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                failure = error.message ?: "The batch export stopped."
+            } finally {
+                workspace.update { it.copy(rendering = null) }
+                transient.update {
+                    it.copy(
+                        isSaving = false,
+                        saveWhenRendered = false,
+                        batchExportPosition = null,
+                        message = "$saved/${current.sources.size} JPEGs saved" +
+                            (failure?.let { reason -> ". $reason" } ?: ""),
+                    )
+                }
+            }
+            maybeAutoRender()
+        }
+    }
+
+    private fun isUsbConnected(): Boolean =
+        (controller.state.value as? CameraState.Connected)?.transport ==
+            dev.bondarenko.fujirecipes.camera.CameraTransport.USB
 
     fun clearMessage() {
         transient.update { it.copy(message = null) }
@@ -368,6 +496,8 @@ class RawLabViewModel(
         val message: String? = null,
         val saveTicket: Int? = null,
         val saveWhenRendered: Boolean = false,
+        val isSavePickerOpen: Boolean = false,
+        val batchExportPosition: Int? = null,
     )
 
     private fun readMetadata(uri: Uri): RafMetadata {

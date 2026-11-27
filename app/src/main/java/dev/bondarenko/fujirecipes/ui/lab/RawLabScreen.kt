@@ -3,6 +3,17 @@ package dev.bondarenko.fujirecipes.ui.lab
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import java.io.File
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -99,6 +110,7 @@ fun RawLabScreen(
     onApplyRecipe: () -> Unit,
     onSettingChange: (String, JsonElement?) -> Unit,
     onRenderPreview: () -> Unit,
+    onPreviewPageSettled: (Int?) -> Unit,
     onConnect: () -> Unit,
     onSave: () -> Unit,
     onBack: () -> Unit,
@@ -163,6 +175,7 @@ fun RawLabScreen(
                 state = state,
                 onSettingChange = onSettingChange,
                 onRenderPreview = onRenderPreview,
+                onPreviewPageSettled = onPreviewPageSettled,
                 onConnect = onConnect,
                 onSave = onSave,
                 modifier = bodyModifier,
@@ -252,6 +265,7 @@ private fun LoadedLab(
     state: RawLabUiState,
     onSettingChange: (String, JsonElement?) -> Unit,
     onRenderPreview: () -> Unit,
+    onPreviewPageSettled: (Int?) -> Unit,
     onConnect: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
@@ -270,15 +284,58 @@ private fun LoadedLab(
     // existing landscape phone layout too; narrow portrait windows still stack the panes.
     BoxWithConstraints(modifier = modifier) {
         val preview: @Composable (Modifier) -> Unit = { paneModifier ->
-            PreviewPane(
-                preview = lab.preview,
-                isStale = lab.isPreviewStale,
-                stage = lab.rendering,
-                renderingForSave = state.isRenderingForSave,
-                readiness = readiness,
-                onConnect = onConnect,
-                modifier = paneModifier,
-            )
+            key(lab.sources) {
+                val count = lab.sources.size.coerceAtLeast(1)
+                val pager = rememberPagerState(initialPage = lab.sourceIndex) { count }
+                if (count > 1) {
+                    LaunchedEffect(pager) {
+                        snapshotFlow {
+                            pager.settledPage.takeUnless {
+                                pager.isScrollInProgress || kotlin.math.abs(pager.currentPageOffsetFraction) > 0.001f
+                            }
+                        }
+                            .collectLatest { page ->
+                                onPreviewPageSettled(null)
+                                if (page != null) {
+                                    delay(500)
+                                    onPreviewPageSettled(page)
+                                }
+                            }
+                    }
+                    DisposableEffect(pager) {
+                        onDispose { onPreviewPageSettled(null) }
+                    }
+                }
+                Box(paneModifier) {
+                    HorizontalPager(
+                        state = pager,
+                        modifier = Modifier.fillMaxSize(),
+                        userScrollEnabled = count > 1 && !state.isRenderingForSave && !state.isSavePickerOpen,
+                    ) { page ->
+                        val source = lab.sources.getOrNull(page)
+                        val active = page == lab.sourceIndex
+                        val preview = if (active) lab.preview else source?.let { lab.previews[it.file] }
+                        PreviewPane(
+                            preview = preview,
+                            original = source?.original,
+                            isStale = preview != null && preview.settings != lab.settings,
+                            stage = lab.rendering.takeIf { active || state.isRenderingForSave },
+                            renderingForSave = state.isRenderingForSave,
+                            batchExportPosition = state.batchExportPosition,
+                            batchSize = count,
+                            readiness = readiness,
+                            onConnect = onConnect,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    if (count > 1) {
+                        LabBadge(
+                            "${pager.currentPage + 1} / $count",
+                            Modifier.align(Alignment.BottomStart).padding(8.dp),
+                        )
+                    }
+                }
+            }
         }
         val parameters: @Composable (Modifier) -> Unit = { panelModifier ->
             RawLabParameterPanel(
@@ -347,7 +404,9 @@ private fun LoadedLab(
         ) {
             Icon(
                 imageVector = FujiIcons.Download,
-                contentDescription = stringResource(R.string.lab_action_save_jpeg),
+                contentDescription = stringResource(
+                    if (lab.sources.size > 1) R.string.lab_action_save_batch else R.string.lab_action_save_jpeg,
+                ),
             )
         }
     }
@@ -365,17 +424,21 @@ private fun LoadedLab(
 @Composable
 private fun PreviewPane(
     preview: RawLabPreview?,
+    original: File?,
     isStale: Boolean,
     stage: RawDevelopmentStage?,
     renderingForSave: Boolean,
+    batchExportPosition: Int?,
+    batchSize: Int,
     readiness: CameraReadiness,
     onConnect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         when {
-            preview != null -> ZoomablePreview(
-                preview = preview,
+            preview != null || original != null -> ZoomablePreview(
+                image = preview?.file ?: checkNotNull(original),
+                original = original.takeIf { preview != null },
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -391,6 +454,12 @@ private fun PreviewPane(
             )
         }
 
+        if (preview == null && original != null && !readiness.canRender && stage == null) {
+            Box(Modifier.align(Alignment.BottomCenter)) {
+                CameraNotReady(readiness = readiness, onConnect = onConnect)
+            }
+        }
+
         if (stage != null && renderingForSave) {
             // A full-resolution render for Save is long and ends in the file picker, so it gets
             // the whole pane rather than the re-render's corner indicator.
@@ -404,7 +473,11 @@ private fun PreviewPane(
             ) {
                 ContainedLoadingIndicator()
                 Text(
-                    text = stringResource(R.string.lab_rendering_full),
+                    text = if (batchExportPosition != null) {
+                        stringResource(R.string.lab_batch_progress, batchExportPosition, batchSize)
+                    } else {
+                        stringResource(R.string.lab_rendering_full)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White,
                 )
@@ -458,11 +531,16 @@ private fun PreviewPane(
  */
 @Composable
 private fun ZoomablePreview(
-    preview: RawLabPreview,
+    image: File,
+    original: File?,
     modifier: Modifier = Modifier,
 ) {
-    var scale by remember(preview.file.path) { mutableFloatStateOf(1f) }
-    var offset by remember(preview.file.path) { mutableStateOf(Offset.Zero) }
+    var showOriginal by remember(image, original) { mutableStateOf(false) }
+    val compareLabel = stringResource(
+        if (showOriginal) R.string.lab_show_recipe_preview else R.string.lab_show_original,
+    )
+    var scale by remember(image) { mutableFloatStateOf(1f) }
+    var offset by remember(image) { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
 
     /** Keeps the picture from being dragged off its own pane. */
@@ -483,9 +561,13 @@ private fun ZoomablePreview(
             .clip(RoundedCornerShape(20.dp))
             .clipToBounds()
             .onSizeChanged { size = it }
-            .transformable(transform)
-            .pointerInput(preview.file.path) {
+            .transformable(transform, canPan = { scale > 1f })
+            .semantics {
+                if (original != null) onClick(compareLabel) { showOriginal = !showOriginal; true }
+            }
+            .pointerInput(image, original) {
                 detectTapGestures(
+                    onTap = { if (original != null) showOriginal = !showOriginal },
                     onDoubleTap = { tap ->
                         if (scale > 1f) {
                             scale = 1f
@@ -502,8 +584,10 @@ private fun ZoomablePreview(
         contentAlignment = Alignment.Center,
     ) {
         AsyncImage(
-            model = preview.file,
-            contentDescription = stringResource(R.string.raw_result_description),
+            model = if (showOriginal) original else image,
+            contentDescription = stringResource(
+                if (showOriginal) R.string.lab_show_original else R.string.raw_result_description,
+            ),
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
@@ -514,6 +598,9 @@ private fun ZoomablePreview(
                     translationY = offset.y,
                 ),
         )
+        if (showOriginal) {
+            LabBadge(stringResource(R.string.lab_original), Modifier.align(Alignment.TopStart))
+        }
     }
 }
 

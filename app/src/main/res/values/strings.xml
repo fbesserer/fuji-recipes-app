@@ -137,8 +137,8 @@
 
     <!-- RAW development lab (FEAT-016) -->
     <string name="lab_title">Lab</string>
-    <string name="lab_empty_title">Develop a RAW file</string>
-    <string name="lab_empty_body">Choose a RAF from this phone. The camera renders it with its own processor, and you can change the settings and render again without sending the file twice.</string>
+    <string name="lab_empty_title">Develop RAW files</string>
+    <string name="lab_empty_body">Choose one or more RAFs from this phone to develop with the camera.</string>
     <string name="lab_camera_busy">The camera is busy writing to a custom slot. Rendering can start once that finishes.</string>
     <string name="lab_camera_waiting">Connect the camera by USB in USB RAW CONV./BACKUP RESTORE mode. The app picks it up on its own — tap Connect if it does not.</string>
     <string name="lab_no_preview">Nothing rendered yet. The preview updates on its own as the settings change.</string>
@@ -153,6 +153,11 @@
     <string name="lab_dynamic_range_adjusted">Dynamic range adjusted to an available value for this RAW.</string>
     <string name="lab_pick_recipe_title">Start from a recipe</string>
     <string name="lab_pick_recipe_empty">Your library is empty, so there is nothing to start from yet.</string>
+    <string name="lab_action_save_batch">Export all RAFs as JPEGs</string>
+    <string name="lab_original">Camera original</string>
+    <string name="lab_show_original">Show the embedded camera JPEG</string>
+    <string name="lab_show_recipe_preview">Show the recipe preview</string>
+    <string name="lab_batch_progress">Exporting JPEG %1$d of %2$d</string>
     <string name="lab_action_save_jpeg">Save full-resolution JPEG</string>
     <string name="lab_leave_title">Discard unsaved changes?</string>
     <string name="lab_leave_body">The edits and renders of this RAF have not been saved as a JPEG.</string>

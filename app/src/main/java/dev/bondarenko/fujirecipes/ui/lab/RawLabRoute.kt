@@ -74,17 +74,22 @@ fun RawLabRouteContent(
     // Back is how a development session ends: it discards the RAF and returns to the empty lab,
     // asking first only when that would lose work.
     val onBack = {
-        if (state.lab.hasUnsavedChanges) showLeaveConfirm = true else viewModel.discard()
+        if (!state.isSaving && !state.isSavePickerOpen) {
+            if (state.lab.hasUnsavedChanges) showLeaveConfirm = true else viewModel.discard()
+        }
     }
     BackHandler(enabled = state.lab.hasRaf, onBack = onBack)
 
-    val chooseRaf = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { viewModel.selectRaf(it.toString()) }
+    val chooseRaf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        viewModel.selectRaf(uris.map { it.toString() })
     }
     val saveJpeg = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("image/jpeg"),
     ) { uri ->
-        uri?.let(viewModel::saveJpeg)
+        if (uri == null) viewModel.cancelSave() else viewModel.saveJpeg(uri)
+    }
+    val saveBatch = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) viewModel.cancelSave() else viewModel.saveBatch(uri)
     }
 
     RawLabScreen(
@@ -94,6 +99,7 @@ fun RawLabRouteContent(
         onApplyRecipe = { showRecipePicker = true },
         onSettingChange = viewModel::onSettingChange,
         onRenderPreview = viewModel::retryPreview,
+        onPreviewPageSettled = viewModel::onPreviewPageSettled,
         onConnect = viewModel::connect,
         onSave = viewModel::requestJpegSave,
         onBack = onBack,
@@ -105,8 +111,12 @@ fun RawLabRouteContent(
     // a full-resolution frame first, and there is nothing to write until that lands.
     LaunchedEffect(state.saveTicket) {
         if (state.saveTicket != null) {
-            val name = state.lab.rafName.substringBeforeLast('.').ifEmpty { "developed" }
-            saveJpeg.launch("$name.jpg")
+            if (state.lab.sources.size > 1) {
+                saveBatch.launch(null)
+            } else {
+                val name = state.lab.rafName.substringBeforeLast('.').ifEmpty { "developed" }
+                saveJpeg.launch("$name.jpg")
+            }
             viewModel.clearSaveTicket()
         }
     }
