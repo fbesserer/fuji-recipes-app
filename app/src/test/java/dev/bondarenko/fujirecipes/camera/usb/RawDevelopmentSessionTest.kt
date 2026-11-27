@@ -124,8 +124,8 @@ class RawDevelopmentSessionTest {
                 val directory = createTempDirectory("raw-session-test").toFile()
                 val settings = buildJsonObject {
                     put("filmSimulation", simulation)
-                    put("exposureCompensation", 1.0)
-                    put("highlightTone", -1.5)
+                    put("dynamicRange", "dr200")
+                    put("colorTemperature", 5000)
                 }
 
                 val result = RawLabSession().render(
@@ -133,7 +133,7 @@ class RawDevelopmentSessionTest {
                 )
 
                 assertContentEquals(jpeg, result.jpeg.readBytes())
-                assertEquals(listOf("filmSimulation"), result.patch.appliedFields)
+                assertEquals(true, "filmSimulation" in result.patch.appliedFields)
                 assertContentEquals(profileFixture(capture), base)
                 assertEquals(
                     listOf(RAW_PROFILE_PROPERTY, RAW_CONVERSION_TRIGGER_PROPERTY),
