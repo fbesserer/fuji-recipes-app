@@ -56,7 +56,8 @@ class RawFieldSupportTest {
 
         assertEquals(setOf("provia", "velvia", "nostalgic-negative"), films.options.map { it.id }.toSet())
         assertEquals(setOf("fluorescent-1", "daylight"), whiteBalance.options.map { it.id }.toSet())
-        assertTrue("dynamicRange" !in supportedIds)
+        val dynamicRange = fields.getValue("dynamicRange") as EnumFieldDef
+        assertEquals(setOf("dr100", "dr200", "dr-auto"), dynamicRange.options.map { it.id }.toSet())
         assertTrue("wbShiftRed" !in fields)
         assertEquals(supported, rawLabFields("X-T50", supported, JsonObject(emptyMap())))
     }
