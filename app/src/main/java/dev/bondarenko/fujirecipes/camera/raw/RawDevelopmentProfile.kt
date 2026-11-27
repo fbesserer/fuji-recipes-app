@@ -76,7 +76,7 @@ private fun patchXT5(base: ByteArray, settings: JsonObject): RawProfilePatch {
     val bytes = base.copyOf(629)
     bytes[2] = 9
     val patch = patchProfile(bytes, 0x1fd, RawSettings(settings), XT5_FIELDS)
-    return patch.copy(preservedFields = patch.preservedFields + listOf("dynamicRange", "colorTemperature"))
+    return patch.copy(preservedFields = patch.preservedFields + "colorTemperature")
 }
 
 private fun patchNative625(base: ByteArray, settings: JsonObject): RawProfilePatch {
@@ -306,6 +306,7 @@ private val RAW_NOISE_REDUCTION_CODES = mapOf(
 )
 
 
+internal val XT5_DYNAMIC_RANGE_CODES = RAW_DYNAMIC_RANGE_CODES - "dr400"
 internal val XT5_FILM_SIMULATION_CODES = RAW_FILM_SIMULATION_CODES.filterKeys {
     it in setOf("provia", "velvia", "nostalgic-negative")
 }
@@ -323,6 +324,7 @@ private val XT5_FIELDS = listOf(
             ((ev * 3).roundToInt() * (1000.0 / 3)).roundToInt()
         }
     },
+    NativeProfileField(listOf("dynamicRange"), 6) { XT5_DYNAMIC_RANGE_CODES[it.string("dynamicRange")] },
     NativeProfileField(listOf("filmSimulation"), 8) { XT5_FILM_SIMULATION_CODES[it.filmSimulation] },
     NativeProfileField(listOf("grainEffect", "grainSize"), 9) {
         XT5_GRAIN_CODES[(it.string("grainEffect") ?: "off") to (it.string("grainSize") ?: "small")]

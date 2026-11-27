@@ -109,11 +109,22 @@ in conversion order (run 01, 02, 04–17). The tests reproduce all 16 writes
 from the same native read and the reported settings, including untouched
 JPEG-quality and DR words. The full USB capture stays outside the repository.
 
-DR selection, other film and white balance modes, Kelvin, Weak/Small
+### DR200 follow-up
+
+The Windows follow-up used `DSCF0311.RAF` at ISO 6400 with DR200 set at
+capture. X RAW Studio converted it with DR100, DR200, then DR100. All
+three conversions wrote a 629-byte profile and accepted trigger 1. The
+DR100 profiles were identical. The only difference for DR200 was the
+word at `0x215` (100 to 200, little-endian). The `-dr-read` and `-dr`
+fixtures contain the native read and three conversion profiles.
+The X-T5 Lab offers DR100 and DR200; Auto preserves the native value.
+DR400 was unavailable for this RAF and remains unverified.
+
+Other film and white balance modes, Kelvin, Weak/Small
 grain, weak Color Chrome values, and other High ISO NR values still need
 evidence. The adapter preserves the camera's corresponding values.
-Test the expanded adapter on Android with the DR100 reference and compare
-the saved JPEG with the first X RAW Studio conversion.
+Test the expanded adapter on Android with the DR200 reference and the same
+RAF, and compare the saved JPEG with the Windows DR200 conversion.
 
 ## Capturing further calibration data
 

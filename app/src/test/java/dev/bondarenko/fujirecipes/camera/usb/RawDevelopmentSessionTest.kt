@@ -124,7 +124,7 @@ class RawDevelopmentSessionTest {
                 val directory = createTempDirectory("raw-session-test").toFile()
                 val settings = buildJsonObject {
                     put("filmSimulation", simulation)
-                    put("dynamicRange", "dr200")
+                    put("dynamicRange", "dr-auto")
                     put("colorTemperature", 5000)
                 }
 

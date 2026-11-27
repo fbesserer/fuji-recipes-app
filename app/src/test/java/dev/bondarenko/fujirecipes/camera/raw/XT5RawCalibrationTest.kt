@@ -14,7 +14,7 @@ class XT5RawCalibrationTest {
         val base = profileFixtures("read").single()
         val settings = mutableMapOf(
             "filmSimulation" to JsonPrimitive("nostalgic-negative"),
-            "dynamicRange" to JsonPrimitive("dr200"),
+            "dynamicRange" to JsonPrimitive("dr100"),
             "grainEffect" to JsonPrimitive("strong"),
             "grainSize" to JsonPrimitive("small"),
             "colorChromeEffect" to JsonPrimitive("strong"),
@@ -58,7 +58,6 @@ class XT5RawCalibrationTest {
             val patch = patchRawDevelopmentProfile("X-T5", base, JsonObject(settings))
             assertContentEquals(expected, patch.bytes, "Captured profile #${index + 1}")
             assertEquals(rawSupportedFieldIds("X-T5"), patch.appliedFields.toSet())
-            assertTrue("dynamicRange" in patch.preservedFields)
         }
         assertContentEquals(profileFixtures("read").single(), base)
     }
@@ -69,6 +68,7 @@ class XT5RawCalibrationTest {
         val settings = JsonObject(
             mapOf(
                 "filmSimulation" to JsonPrimitive("classic-chrome"),
+                "dynamicRange" to JsonPrimitive("dr400"),
                 "whiteBalance" to JsonPrimitive("color-temp"),
                 "wbShiftRed" to JsonPrimitive(7),
                 "grainEffect" to JsonPrimitive("weak"),
@@ -83,6 +83,40 @@ class XT5RawCalibrationTest {
 
         assertContentEquals(base.copyOf(629).apply { this[2] = 9 }, patch.bytes)
         assertTrue(settings.keys.all { it in patch.preservedFields })
+    }
+
+    @Test
+    fun `reproduces DR100 and DR200 writes for the same RAF`() {
+        val base = profileFixtures("dr-read").single()
+        val captures = profileFixtures("dr")
+        val recipe = JsonObject(
+            mapOf(
+                "filmSimulation" to JsonPrimitive("nostalgic-negative"),
+                "grainEffect" to JsonPrimitive("strong"),
+                "grainSize" to JsonPrimitive("small"),
+                "colorChromeEffect" to JsonPrimitive("strong"),
+                "whiteBalance" to JsonPrimitive("fluorescent-1"),
+                "wbShiftRed" to JsonPrimitive(-5),
+                "highlightTone" to JsonPrimitive(4),
+                "shadowTone" to JsonPrimitive(3),
+                "color" to JsonPrimitive(-1),
+                "sharpness" to JsonPrimitive(-2),
+                "highIsoNR" to JsonPrimitive(-4),
+                "clarity" to JsonPrimitive(-2),
+            ),
+        )
+        val choices = listOf("dr100", "dr200", "dr100")
+        assertEquals(choices.size, captures.size)
+        for ((index, choice) in choices.withIndex()) {
+            val settings = JsonObject(recipe + ("dynamicRange" to JsonPrimitive(choice)))
+            val patch = patchRawDevelopmentProfile("X-T5", base, settings)
+            assertContentEquals(captures[index], patch.bytes, "DR capture #${index + 1}")
+            assertTrue("dynamicRange" in patch.appliedFields)
+        }
+
+        val auto = patchRawDevelopmentProfile("X-T5", base, recipe)
+        assertContentEquals(captures.first(), auto.bytes)
+        assertTrue("dynamicRange" in auto.preservedFields)
     }
 
     private fun profileFixtures(kind: String): List<ByteArray> =
