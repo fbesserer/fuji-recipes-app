@@ -12,7 +12,8 @@ for the Lab's existing profile export.
 A successful patch is written to `0xD185`. The session then sets the
 model-specific `0xD183` trigger, waits for a new object, downloads the
 thumbnail or JPEG, and cleans up the conversion object. The trigger is
-model-gated independently of the adapter. X-T5 has a partial adapter for the captured profile and two film simulations.
+model-gated independently of the adapter. X-T5 support is limited to the
+profile layout and settings established below.
 
 ## Captured X-T5 profile
 
@@ -36,12 +37,9 @@ UTF-16LE identifier `FF179502`. Interpreting the tail using the app's
 | Color Chrome FX Blue | 25 | `0x261` | 1 |
 | Clarity | 27 | `0x269` | 0 |
 
-These were candidate offsets from the first export. The controlled captures
-below establish the film simulation field. Checksum behavior and the other
-recipe fields remain unverified. In particular, exposure
-offset `0x20d` is also the image-quality slot in libfuji's parser, and differs
-from 2 to 3 between its X-T5 examples. Copying the existing adapter could
-overwrite a field with different semantics.
+These were candidate offsets from the first export. The Vision3 captures
+below place X-T5 Push/Pull at `0x211`. The word at `0x20d` stayed at 2,
+consistent with the fixed JPEG quality and the role documented by libfuji.
 
 ## Reference source review
 
@@ -77,8 +75,45 @@ appends the zero word. The tests compare complete writes to captured payloads.
 
 The camera accepted `0xD185` and the subsequent `0xD183` write of `01 00`
 with PTP response `0x2001` in all three runs. X RAW Studio then fetched a new
-object with a JPEG signature. The app uses trigger 1 for X-T5. An Android
-hardware test is still required to verify the Lab path on the physical body.
+object with a JPEG signature. The app uses trigger 1 for X-T5. Provia and
+Velvia were subsequently verified in the Android Lab on the physical body.
+
+### Kodak Vision3 250D v2 series
+
+The capture used `DSCF0268.RAF`, X-T5 firmware 4.32, and X RAW Studio 1.28.0.
+The RAF limited development to DR100, so the DR200 probe was omitted and
+the full-recipe reference used DR100. All 16 completed JPEG conversions
+wrote a 629-byte profile and trigger 1. Each SetDevicePropValue completed
+with response `0x2001`. The recorded variants each changed one 32-bit word.
+An earlier preview switching from as-shot to an explicit white balance
+changed both the WB selector and the WB mode word.
+
+| Setting | Offset | Observed encoding |
+| --- | --- | --- |
+| Push/Pull | `0x211` | 0 EV → 0, +2/3 EV → 667 |
+| Film simulation | `0x21d` | Provia 1, Velvia 2, Nostalgic Neg. 19 |
+| Grain | `0x221` | Off 1, Strong/Small 3, Weak/Large 4, Strong/Large 5 |
+| Color Chrome | `0x225` | Off 1, Strong 3 |
+| White balance selector | `0x229` | As shot 1, explicit white balance 2 |
+| White balance mode | `0x22d` | Fluorescent 1 `0x8001`, Daylight `0x0004` |
+| WB red, blue | `0x231`, `0x235` | Signed shift, including red −5 and blue +3 |
+| Highlights, shadows | `0x23d`, `0x241` | Signed tenths, including −1.5 → −15 |
+| Color, sharpness | `0x245`, `0x249` | Signed tenths |
+| High ISO NR | `0x24d` | −4 → `0x8000`, 0 → `0x2000` |
+| Color Chrome FX Blue | `0x261` | Off 1, Strong 3 |
+| Clarity | `0x269` | Signed tenths |
+
+The fixture `x-t5-vision3-d185-read.b64` contains the 625-byte read from
+frame 244. `x-t5-vision3-d185-writes.b64` stores one Base64 payload per line
+in conversion order (run 01, 02, 04–17). The tests reproduce all 16 writes
+from the same native read and the reported settings, including untouched
+JPEG-quality and DR words. The full USB capture stays outside the repository.
+
+DR selection, other film and white balance modes, Kelvin, Weak/Small
+grain, weak Color Chrome values, and other High ISO NR values still need
+evidence. The adapter preserves the camera's corresponding values.
+Test the expanded adapter on Android with the DR100 reference and compare
+the saved JPEG with the first X RAW Studio conversion.
 
 ## Capturing further calibration data
 

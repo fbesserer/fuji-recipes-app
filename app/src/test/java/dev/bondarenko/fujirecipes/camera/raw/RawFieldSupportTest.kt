@@ -1,5 +1,6 @@
 package dev.bondarenko.fujirecipes.camera.raw
 
+import dev.bondarenko.fujirecipes.data.fields.EnumFieldDef
 import dev.bondarenko.fujirecipes.data.fields.RecipeFields
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -46,10 +47,18 @@ class RawFieldSupportTest {
     }
 
     @Test
-    fun `X-T5 exposes only its calibrated film simulations`() {
-        assertEquals(setOf("filmSimulation"), rawSupportedFieldIds("X-T5"))
-        assertEquals(setOf("provia", "velvia"), rawFilmSimulationOptions("X-T5"))
-        assertEquals(null, rawFilmSimulationOptions("X-T50"))
+    fun `X-T5 Lab offers only the calibrated film and white balance choices`() {
+        val supportedIds = rawSupportedFieldIds("X-T5")
+        val supported = RecipeFields.all.filter { it.id in supportedIds }
+        val fields = rawLabFields("X-T5", supported, JsonObject(emptyMap())).associateBy { it.id }
+        val films = fields.getValue("filmSimulation") as EnumFieldDef
+        val whiteBalance = fields.getValue("whiteBalance") as EnumFieldDef
+
+        assertEquals(setOf("provia", "velvia", "nostalgic-negative"), films.options.map { it.id }.toSet())
+        assertEquals(setOf("fluorescent-1", "daylight"), whiteBalance.options.map { it.id }.toSet())
+        assertTrue("dynamicRange" !in supportedIds)
+        assertTrue("wbShiftRed" !in fields)
+        assertEquals(supported, rawLabFields("X-T50", supported, JsonObject(emptyMap())))
     }
 
     @Test

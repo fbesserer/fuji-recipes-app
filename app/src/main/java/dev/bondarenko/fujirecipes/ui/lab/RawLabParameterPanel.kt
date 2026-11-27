@@ -109,6 +109,12 @@ private fun FieldControl(
                 onValueChange = { onSettingChange(field.id, JsonPrimitive(it)) },
             )
 
+            "highIsoNR" -> EnumButtonGroup(
+                field = field,
+                value = settings.stringOrNull(field.id),
+                onValueChange = { onSettingChange(field.id, JsonPrimitive(it.toInt())) },
+            )
+
             "whiteBalance" -> EnumMenu(
                 field = field,
                 value = settings.stringOrNull(field.id),

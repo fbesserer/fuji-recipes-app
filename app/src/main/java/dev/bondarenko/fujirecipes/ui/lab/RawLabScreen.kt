@@ -61,9 +61,8 @@ import coil.compose.AsyncImage
 import dev.bondarenko.fujirecipes.R
 import dev.bondarenko.fujirecipes.camera.CameraState
 import dev.bondarenko.fujirecipes.camera.plan.UsbMode
-import dev.bondarenko.fujirecipes.camera.raw.rawFilmSimulationOptions
+import dev.bondarenko.fujirecipes.camera.raw.rawLabFields
 import dev.bondarenko.fujirecipes.camera.usb.RawDevelopmentStage
-import dev.bondarenko.fujirecipes.data.fields.EnumFieldDef
 import dev.bondarenko.fujirecipes.data.lab.RawLabPreview
 import dev.bondarenko.fujirecipes.ui.common.FujiCenteredLoading
 import dev.bondarenko.fujirecipes.ui.common.FujiIconPanel
@@ -257,14 +256,11 @@ private fun LoadedLab(
     modifier: Modifier = Modifier,
 ) {
     val lab = state.lab
-    val filmOptions = rawFilmSimulationOptions((state.camera as? CameraState.Connected)?.identity?.model)
-    val fields = lab.renderedFields(state.supportedFieldIds).map { field ->
-        if (filmOptions != null && field is EnumFieldDef && field.id == "filmSimulation") {
-            field.copy(options = field.options.filter { it.id in filmOptions })
-        } else {
-            field
-        }
-    }
+    val fields = rawLabFields(
+        (state.camera as? CameraState.Connected)?.identity?.model,
+        lab.renderedFields(state.supportedFieldIds),
+        lab.settings,
+    )
     val readiness = state.camera.readiness()
 
     // Unfolded windows have room for two panes even when taller than wide. Keep the
