@@ -20,6 +20,8 @@ import dev.bondarenko.fujirecipes.camera.usb.RawRenderQuality
 import dev.bondarenko.fujirecipes.core.AppContainer
 import dev.bondarenko.fujirecipes.core.store.RawDevelopmentCache
 import dev.bondarenko.fujirecipes.data.lab.RawLabCalibration
+import dev.bondarenko.fujirecipes.data.lab.preserveRawLabOrientation
+import dev.bondarenko.fujirecipes.data.lab.readRawLabImageGeometry
 import dev.bondarenko.fujirecipes.data.lab.RawLabSource
 import dev.bondarenko.fujirecipes.data.raweditor.readRafPreview
 import dev.bondarenko.fujirecipes.data.lab.RawLabState
@@ -226,7 +228,10 @@ class RawLabViewModel(
         val original = embedded?.let {
             File(raf.parentFile, "${raf.nameWithoutExtension}-original.jpg").apply { writeBytes(it) }
         }
-        return RawLabSource(raf, metadata.name, readXt5CaptureDynamicRange(raf), original)
+        return RawLabSource(
+            raf, metadata.name, readXt5CaptureDynamicRange(raf), original,
+            original?.readRawLabImageGeometry(),
+        )
     }
 
     fun chooseAnotherRaf() {
@@ -340,8 +345,11 @@ class RawLabViewModel(
                 val result = controller.renderRawInLab(raf, rendered, output, quality) { stage ->
                     workspace.update { it.stage(stage) }
                 }
-                workspace.current.preview?.file?.takeIf { it != result.jpeg }?.delete()
-                workspace.update { it.renderSucceeded(result, rendered) }
+                val oriented = withContext(Dispatchers.IO) {
+                    result.preserveRawLabOrientation(current.sources.getOrNull(current.sourceIndex)?.originalGeometry)
+                }
+                workspace.current.preview?.file?.takeIf { it != oriented.jpeg }?.delete()
+                workspace.update { it.renderSucceeded(oriented, rendered) }
                 if (saveWhenRendered) {
                     saveWhenRendered = false
                     if (result.quality == RawRenderQuality.FULL && !result.fromThumbnail) {
@@ -442,6 +450,7 @@ class RawLabViewModel(
                             "The camera did not return a full-resolution JPEG."
                         }
                         withContext(Dispatchers.IO) {
+                            result.preserveRawLabOrientation(source.originalGeometry)
                             val name = source.name.substringBeforeLast('.').ifEmpty { "developed" }
                             val document = DocumentsContract.createDocument(
                                 contentResolver, folder, "image/jpeg", "$name.jpg",

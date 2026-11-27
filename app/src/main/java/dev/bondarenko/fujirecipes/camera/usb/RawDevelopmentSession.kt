@@ -287,7 +287,7 @@ private fun File.hasJpegSignature(): Boolean = inputStream().use { input ->
     input.read() == 0xff && input.read() == 0xd8 && input.read() == 0xff
 }
 
-private fun File.readJpegDimensions(): Pair<Int, Int>? =
+internal fun File.readJpegDimensions(): Pair<Int, Int>? =
     inputStream().buffered().use { it.readJpegDimensions() }
 
 private fun ByteArray.readJpegDimensions(): Pair<Int, Int>? =

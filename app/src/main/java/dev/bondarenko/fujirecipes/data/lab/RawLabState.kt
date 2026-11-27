@@ -19,6 +19,7 @@ data class RawLabSource(
     val name: String,
     val captureDynamicRange: Int?,
     val original: File?,
+    val originalGeometry: RawLabImageGeometry? = null,
 )
 
 /** How far a RAF has got into the app's own cache, before the camera is involved at all. */

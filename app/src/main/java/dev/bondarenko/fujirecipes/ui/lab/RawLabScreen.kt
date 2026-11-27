@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -279,10 +280,17 @@ private fun LoadedLab(
         lab.captureDynamicRange,
     )
     val readiness = state.camera.readiness()
+    val tallestPortraitAspect = remember(lab.sources) {
+        lab.sources.mapNotNull { it.originalGeometry?.displayAspect }
+            .filter { it < 1f }
+            .minOrNull()
+    }
 
     // Unfolded windows have room for two panes even when taller than wide. Keep the
     // existing landscape phone layout too; narrow portrait windows still stack the panes.
     BoxWithConstraints(modifier = modifier) {
+        val availableWidth = maxWidth
+        val availableHeight = maxHeight
         val preview: @Composable (Modifier) -> Unit = { paneModifier ->
             key(lab.sources) {
                 val count = lab.sources.size.coerceAtLeast(1)
@@ -354,7 +362,12 @@ private fun LoadedLab(
                 preview(
                     Modifier
                         .weight(0.6f)
-                        .fillMaxHeight()
+                        .then(
+                            if (tallestPortraitAspect == null) Modifier.fillMaxHeight() else {
+                                val imageWidth = (availableWidth * 0.6f - 24.dp).coerceAtLeast(0.dp)
+                                Modifier.height((imageWidth / tallestPortraitAspect + 12.dp).coerceAtMost(availableHeight))
+                            },
+                        )
                         .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 )
                 VerticalDivider()
@@ -377,7 +390,13 @@ private fun LoadedLab(
                 preview(
                     Modifier
                         .fillMaxWidth(0.95f)
-                        .weight(0.45f)
+                        .then(
+                            if (tallestPortraitAspect == null) Modifier.weight(0.45f) else {
+                                // Reserve room for the controls even when a fitted portrait could fill the screen.
+                                val imageHeight = availableWidth * 0.95f / tallestPortraitAspect
+                                Modifier.height((imageHeight + 12.dp).coerceAtMost(availableHeight * 0.6f))
+                            },
+                        )
                         .padding(bottom = 12.dp),
                 )
 
