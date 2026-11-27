@@ -61,6 +61,7 @@ import coil.compose.AsyncImage
 import dev.bondarenko.fujirecipes.R
 import dev.bondarenko.fujirecipes.camera.CameraState
 import dev.bondarenko.fujirecipes.camera.plan.UsbMode
+import dev.bondarenko.fujirecipes.camera.raw.limitRawDynamicRange
 import dev.bondarenko.fujirecipes.camera.raw.rawLabFields
 import dev.bondarenko.fujirecipes.camera.usb.RawDevelopmentStage
 import dev.bondarenko.fujirecipes.data.lab.RawLabPreview
@@ -256,10 +257,12 @@ private fun LoadedLab(
     modifier: Modifier = Modifier,
 ) {
     val lab = state.lab
+    val effectiveSettings = limitRawDynamicRange(state.cameraModel, lab.captureDynamicRange, lab.settings)
     val fields = rawLabFields(
-        (state.camera as? CameraState.Connected)?.identity?.model,
+        state.cameraModel,
         lab.renderedFields(state.supportedFieldIds),
-        lab.settings,
+        effectiveSettings,
+        lab.captureDynamicRange,
     )
     val readiness = state.camera.readiness()
 
@@ -279,7 +282,8 @@ private fun LoadedLab(
         }
         val parameters: @Composable (Modifier) -> Unit = { panelModifier ->
             RawLabParameterPanel(
-                settings = lab.settings,
+                settings = effectiveSettings,
+                dynamicRangeAdjusted = effectiveSettings != lab.settings,
                 fields = fields,
                 onSettingChange = onSettingChange,
                 modifier = panelModifier,

@@ -120,6 +120,21 @@ fixtures contain the native read and three conversion profiles.
 The X-T5 Lab offers DR100 and DR200; Auto preserves the native value.
 DR400 was unavailable for this RAF and remains unverified.
 
+The Lab caps explicit DR choices at the intersection of the original
+capture DR and the values verified for the X-T5 adapter. It reads
+`DevelopmentDynamicRange` (Fujifilm MakerNote `0x1403`) from the JPEG
+embedded in the RAF, including captures made with DR Auto. The ISO limits
+in the X-T5 manual apply to shooting. In the X RAW Studio comparison,
+`DSCF0268.RAF` was limited to DR100 at ISO 400 and `DSCF0311.RAF` was
+limited to DR200 at ISO 6400.
+
+The menu and camera render both use this limit. An explicit recipe
+request above the limit is reduced for that RAF and the Lab indicates
+the adjustment. The recipe retains its original value for other RAFs.
+If the capture DR cannot be read, the app offers explicit DR100 and
+Auto (preserve the native profile word). DR400 writes and D-Range
+Priority captures still need hardware verification.
+
 Other film and white balance modes, Kelvin, Weak/Small
 grain, weak Color Chrome values, and other High ISO NR values still need
 evidence. The adapter preserves the camera's corresponding values.

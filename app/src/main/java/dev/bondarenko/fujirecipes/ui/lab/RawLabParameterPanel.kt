@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -42,6 +44,7 @@ fun RawLabParameterPanel(
     onSettingChange: (String, JsonElement?) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    dynamicRangeAdjusted: Boolean = false,
 ) {
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
@@ -57,6 +60,7 @@ fun RawLabParameterPanel(
                         fields = fields.filter { it.group == group },
                         settings = settings,
                         onSettingChange = onSettingChange,
+                        dynamicRangeAdjusted = dynamicRangeAdjusted,
                     )
                 }
             }
@@ -83,6 +87,7 @@ private fun FieldSection(
     fields: List<RecipeField>,
     settings: JsonObject,
     onSettingChange: (String, JsonElement?) -> Unit,
+    dynamicRangeAdjusted: Boolean,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeader(title)
@@ -90,7 +95,20 @@ private fun FieldSection(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            fields.forEach { field -> FieldControl(field, settings, onSettingChange) }
+            fields.forEach { field ->
+                if (field.id == "dynamicRange" && dynamicRangeAdjusted) {
+                    Column {
+                        FieldControl(field, settings, onSettingChange)
+                        Text(
+                            text = stringResource(R.string.lab_dynamic_range_adjusted),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    FieldControl(field, settings, onSettingChange)
+                }
+            }
         }
     }
 }

@@ -64,6 +64,8 @@ data class PhotoRecipe(
     val settings: Map<String, Any> = emptyMap(),
     /** Label to formatted value, in MakerNote order, for display and copy-as-text. */
     val rawValues: Map<String, String> = emptyMap(),
+    /** The developed percentage in tag 0x1403, even when the DR setting was Auto. */
+    val developmentDynamicRange: Int? = null,
 )
 
 sealed interface PhotoReadResult {
@@ -483,6 +485,7 @@ private fun buildRecipe(
     }
 
     return PhotoRecipe(
+        developmentDynamicRange = tags[TAG_DR_VALUE]?.value?.takeIf { it in setOf(100, 200, 400) },
         cameraModel = cameraModel,
         filmSimulationLabel = simulationLabel,
         settings = settings,

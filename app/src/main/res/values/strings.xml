@@ -150,6 +150,7 @@
     <string name="lab_action_apply_recipe">Recipes</string>
     <string name="lab_action_from_defaults">Start from the defaults</string>
     <string name="lab_group_exposure">Exposure</string>
+    <string name="lab_dynamic_range_adjusted">Dynamic range adjusted to an available value for this RAW.</string>
     <string name="lab_pick_recipe_title">Start from a recipe</string>
     <string name="lab_pick_recipe_empty">Your library is empty, so there is nothing to start from yet.</string>
     <string name="lab_action_save_jpeg">Save full-resolution JPEG</string>

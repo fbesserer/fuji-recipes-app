@@ -13,6 +13,7 @@ import dev.bondarenko.fujirecipes.camera.CameraController
 import dev.bondarenko.fujirecipes.camera.CameraState
 import dev.bondarenko.fujirecipes.camera.raw.DEFAULT_RAW_SUPPORTED_FIELD_IDS
 import dev.bondarenko.fujirecipes.camera.raw.rawSupportedFieldIds
+import dev.bondarenko.fujirecipes.camera.raw.readXt5CaptureDynamicRange
 import dev.bondarenko.fujirecipes.camera.usb.RawProfileCalibrationRequired
 import dev.bondarenko.fujirecipes.camera.usb.RawRenderQuality
 import dev.bondarenko.fujirecipes.core.AppContainer
@@ -47,8 +48,6 @@ data class RawLabUiState(
     val camera: CameraState = CameraState.Disconnected,
     val recipes: List<Recipe> = emptyList(),
     val isLibraryLoaded: Boolean = false,
-    /** The connected body's RAW field set, or the verified default when nothing is attached. */
-    val supportedFieldIds: Set<String> = DEFAULT_RAW_SUPPORTED_FIELD_IDS,
     val isSaving: Boolean = false,
     val message: String? = null,
     /**
@@ -59,7 +58,15 @@ data class RawLabUiState(
     val saveTicket: Int? = null,
     /** The render running now is the full-resolution one Save asked for. */
     val isRenderingForSave: Boolean = false,
-)
+) {
+    val cameraModel: String?
+        get() = (camera as? CameraState.Connected)?.identity?.model
+            ?: "X-T5".takeIf { lab.captureDynamicRange != null }
+
+    val supportedFieldIds: Set<String>
+        get() = rawSupportedFieldIds(cameraModel).takeIf { it.isNotEmpty() }
+            ?: DEFAULT_RAW_SUPPORTED_FIELD_IDS
+}
 
 /**
  * The lab — FEAT-016.
@@ -90,7 +97,6 @@ class RawLabViewModel(
             camera = camera,
             recipes = library.recipes,
             isLibraryLoaded = library.hasLoaded,
-            supportedFieldIds = camera.supportedFieldIds(),
             isSaving = extra.isSaving,
             message = extra.message,
             saveTicket = extra.saveTicket,
@@ -152,11 +158,11 @@ class RawLabViewModel(
             val uri = uriText.toUri()
             val metadata = readMetadata(uri)
             workspace.update { it.importing(metadata.length) }
-            val imported = runCatching {
+            val (imported, captureDynamicRange) = runCatching {
                 withContext(Dispatchers.IO) {
                     val input = contentResolver.openInputStream(uri)
                         ?: error("The selected file could not be opened.")
-                    input.use {
+                    val raf = input.use {
                         // Reported in steps, not per buffer: the cache calls back every 8 KB,
                         // which for a 40 MB RAF is several thousand recompositions of a bar
                         // that moves a pixel.
@@ -168,6 +174,7 @@ class RawLabViewModel(
                             }
                         }
                     }
+                    raf to readXt5CaptureDynamicRange(raf)
                 }
             }.getOrElse { error ->
                 workspace.update {
@@ -177,7 +184,7 @@ class RawLabViewModel(
                 return@launch
             }
             cache.clearRenders()
-            workspace.update { it.withRaf(imported, metadata.name) }
+            workspace.update { it.withRaf(imported, metadata.name, captureDynamicRange) }
             maybeAutoRender()
         }
     }
@@ -362,14 +369,6 @@ class RawLabViewModel(
         val saveTicket: Int? = null,
         val saveWhenRendered: Boolean = false,
     )
-
-    private fun CameraState.supportedFieldIds(): Set<String> =
-        if (this is CameraState.Connected) {
-            rawSupportedFieldIds(identity.model).takeIf { it.isNotEmpty() }
-                ?: DEFAULT_RAW_SUPPORTED_FIELD_IDS
-        } else {
-            DEFAULT_RAW_SUPPORTED_FIELD_IDS
-        }
 
     private fun readMetadata(uri: Uri): RafMetadata {
         var name = "selected.raf"

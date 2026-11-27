@@ -85,6 +85,7 @@ data class RawLabState(
     val serial: Int = 0,
     /** The settings behind the last JPEG written out, or null if none has been this session. */
     val savedSettings: JsonObject? = null,
+    val captureDynamicRange: Int? = null,
 ) {
     val hasRaf: Boolean get() = raf != null
 
@@ -157,7 +158,8 @@ data class RawLabState(
         copy(importing = RawImportProgress(written, total))
 
     /** A new RAF replaces the picture, never the settings: that is the point of trying one. */
-    fun withRaf(file: File, name: String): RawLabState = copy(
+    fun withRaf(file: File, name: String, captureDynamicRange: Int? = null): RawLabState = copy(
+        captureDynamicRange = captureDynamicRange,
         raf = file,
         rafName = name,
         importing = null,
@@ -169,7 +171,7 @@ data class RawLabState(
     )
 
     fun withoutRaf(): RawLabState =
-        copy(raf = null, rafName = "", importing = null, preview = null, calibration = null)
+        copy(raf = null, rafName = "", importing = null, preview = null, calibration = null, captureDynamicRange = null)
 
     fun withSetting(fieldId: String, value: JsonElement?): RawLabState {
         val next = settings.toMutableMap()

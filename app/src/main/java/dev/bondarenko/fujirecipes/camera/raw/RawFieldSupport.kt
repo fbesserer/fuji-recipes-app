@@ -33,6 +33,7 @@ fun rawLabFields(
     cameraModel: String?,
     fields: List<RecipeField>,
     settings: JsonObject,
+    captureDynamicRange: Int? = null,
 ): List<RecipeField> {
     if (cameraModel?.let(CameraModels::normaliseModel) != "XT5") return fields
 
@@ -40,7 +41,7 @@ fun rawLabFields(
     val grainSize = (settings["grainSize"] as? JsonPrimitive)?.content ?: "small"
     val whiteBalance = (settings["whiteBalance"] as? JsonPrimitive)?.content
     val enumOptions = mapOf(
-        "dynamicRange" to (XT5_DYNAMIC_RANGE_CODES.keys + "dr-auto"),
+        "dynamicRange" to (xt5RawDynamicRangeCodes(captureDynamicRange).keys + "dr-auto"),
         "filmSimulation" to XT5_FILM_SIMULATION_CODES.keys,
         "whiteBalance" to XT5_WHITE_BALANCE_CODES.keys,
         "grainEffect" to XT5_GRAIN_CODES.keys.filter { it.second == grainSize }.map { it.first }.toSet(),

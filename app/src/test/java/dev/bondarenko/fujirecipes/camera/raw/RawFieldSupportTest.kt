@@ -50,7 +50,7 @@ class RawFieldSupportTest {
     fun `X-T5 Lab offers only the calibrated film and white balance choices`() {
         val supportedIds = rawSupportedFieldIds("X-T5")
         val supported = RecipeFields.all.filter { it.id in supportedIds }
-        val fields = rawLabFields("X-T5", supported, JsonObject(emptyMap())).associateBy { it.id }
+        val fields = rawLabFields("X-T5", supported, JsonObject(emptyMap()), captureDynamicRange = 200).associateBy { it.id }
         val films = fields.getValue("filmSimulation") as EnumFieldDef
         val whiteBalance = fields.getValue("whiteBalance") as EnumFieldDef
 
@@ -60,6 +60,20 @@ class RawFieldSupportTest {
         assertEquals(setOf("dr100", "dr200", "dr-auto"), dynamicRange.options.map { it.id }.toSet())
         assertTrue("wbShiftRed" !in fields)
         assertEquals(supported, rawLabFields("X-T50", supported, JsonObject(emptyMap())))
+    }
+
+    @Test
+    fun `X-T5 Lab filters DR choices by the original exposure and adapter support`() {
+        val field = RecipeFields.byId("dynamicRange") as EnumFieldDef
+        val recipe = JsonObject(mapOf("dynamicRange" to JsonPrimitive("dr400")))
+        for ((captureDr, effectiveDr) in listOf(null to "dr100", 100 to "dr100", 200 to "dr200", 400 to "dr200")) {
+            val filtered = rawLabFields("X-T5", listOf(field), recipe, captureDr).single() as EnumFieldDef
+            val expected = setOf("dr-auto", "dr100", effectiveDr)
+            assertEquals(expected, filtered.options.map { it.id }.toSet())
+            assertEquals(JsonPrimitive(effectiveDr), limitRawDynamicRange("X-T5", captureDr, recipe)["dynamicRange"])
+        }
+        assertEquals(JsonPrimitive("dr400"), recipe["dynamicRange"])
+        assertEquals(recipe, limitRawDynamicRange("X-T50", 100, recipe))
     }
 
     @Test

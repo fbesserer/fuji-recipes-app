@@ -1,7 +1,10 @@
 package dev.bondarenko.fujirecipes.camera.usb
 
+import dev.bondarenko.fujirecipes.camera.CameraModels
 import dev.bondarenko.fujirecipes.camera.ptp.PtpSession
 import dev.bondarenko.fujirecipes.camera.ptp.PtpTransportError
+import dev.bondarenko.fujirecipes.camera.raw.limitRawDynamicRange
+import dev.bondarenko.fujirecipes.camera.raw.readXt5CaptureDynamicRange
 import java.io.File
 import kotlinx.serialization.json.JsonObject
 
@@ -23,6 +26,7 @@ class RawLabSession {
 
     /** Identifies the loaded file, not merely its path: a re-imported RAF is a new upload. */
     private var loadedKey: String? = null
+    private var captureDynamicRange: Int? = null
 
     val isLoaded: Boolean get() = loadedKey != null
 
@@ -49,7 +53,8 @@ class RawLabSession {
         onStage: (RawDevelopmentStage) -> Unit = {},
         renderTimeoutMs: Long = 30_000,
     ): RawDevelopmentResult = withLoaded(session, raf, onStage) {
-        val patch = applyRawSettings(session, settings, onStage)
+        val effectiveSettings = limitRawDynamicRange(session.productName, captureDynamicRange, settings)
+        val patch = applyRawSettings(session, effectiveSettings, onStage)
         convertAndFetch(session, patch, output, onStage, renderTimeoutMs, quality)
     }
 
@@ -77,6 +82,11 @@ class RawLabSession {
             onStage(RawDevelopmentStage.Preparing)
             uploadRaf(session, raf) { written, total ->
                 onStage(RawDevelopmentStage.Uploading(written, total))
+            }
+            captureDynamicRange = if (CameraModels.normaliseModel(session.productName) == "XT5") {
+                readXt5CaptureDynamicRange(raf)
+            } else {
+                null
             }
             loadedKey = key
         }

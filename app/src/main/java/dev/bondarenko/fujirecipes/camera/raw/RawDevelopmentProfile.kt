@@ -267,7 +267,7 @@ private val MONOCHROME_FILM_SIMULATIONS = setOf(
     "acros", "acros-ye", "acros-r", "acros-g",
 )
 
-private val RAW_DYNAMIC_RANGE_CODES = mapOf("dr100" to 100, "dr200" to 200, "dr400" to 400)
+internal val RAW_DYNAMIC_RANGE_CODES = mapOf("dr100" to 100, "dr200" to 200, "dr400" to 400)
 
 private val RAW_GRAIN_CODES = mapOf(
     ("off" to "small") to 1,
