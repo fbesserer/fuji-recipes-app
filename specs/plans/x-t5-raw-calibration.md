@@ -144,6 +144,16 @@ the adjustment. The recipe retains its original value for other RAFs.
 If the capture DR cannot be read, the app offers explicit DR100 and
 Auto (preserve the native profile word). D-Range Priority captures still need hardware verification.
 
+### Film simulation follow-up
+
+The rest calibration capture used `DSCF0318.RAF` with DR100 selected in
+X RAW Studio. The two Provia writes were identical. Astia (3), Classic
+Chrome (11), Reala Ace (20), and Acros (12) changed only the film word
+at `0x21d`. The `x-t5-d185-film-*` fixtures contain the Provia read and
+all six writes. A separate Acros export with WC +6 and MG −6 changed
+two words. Individual axis probes are still needed to assign the words
+to their controls and verify the encoding.
+
 Other film and white balance modes, Kelvin, Weak/Small
 grain, weak Color Chrome values, and other High ISO NR values still need
 evidence. The adapter preserves the camera's corresponding values.

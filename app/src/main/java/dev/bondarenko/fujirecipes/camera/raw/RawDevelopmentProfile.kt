@@ -307,7 +307,7 @@ private val RAW_NOISE_REDUCTION_CODES = mapOf(
 
 
 internal val XT5_FILM_SIMULATION_CODES = RAW_FILM_SIMULATION_CODES.filterKeys {
-    it in setOf("provia", "velvia", "nostalgic-negative")
+    it in setOf("provia", "velvia", "nostalgic-negative", "astia", "classic-chrome", "reala-ace", "acros")
 }
 internal val XT5_WHITE_BALANCE_CODES = RAW_WHITE_BALANCE_CODES.filterKeys {
     it in setOf("fluorescent-1", "daylight")
