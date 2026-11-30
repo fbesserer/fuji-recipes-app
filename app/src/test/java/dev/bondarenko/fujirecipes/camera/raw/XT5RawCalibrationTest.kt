@@ -68,7 +68,6 @@ class XT5RawCalibrationTest {
         val settings = JsonObject(
             mapOf(
                 "filmSimulation" to JsonPrimitive("classic-chrome"),
-                "dynamicRange" to JsonPrimitive("dr400"),
                 "whiteBalance" to JsonPrimitive("color-temp"),
                 "wbShiftRed" to JsonPrimitive(7),
                 "grainEffect" to JsonPrimitive("weak"),
@@ -119,8 +118,33 @@ class XT5RawCalibrationTest {
         assertTrue("dynamicRange" in auto.preservedFields)
     }
 
+    @Test
+    fun `reproduces all four DR writes captured from a DR400 RAF`() {
+        // The camera read after the DR400 conversion preserves its native DR400 setting.
+        val base = capturedProfiles("x-t5-d185-dr400-read").single()
+        val captures = capturedProfiles("x-t5-d185-dr400-writes")
+        val choices = listOf("dr100", "dr200", "dr400", "dr100")
+
+        assertEquals(choices.size, captures.size)
+        for ((choice, expected) in choices.zip(captures)) {
+            val settings = JsonObject(mapOf("dynamicRange" to JsonPrimitive(choice)))
+            val patch = patchRawDevelopmentProfile("X-T5", base, settings)
+            assertContentEquals(expected, patch.bytes, choice)
+            assertTrue("dynamicRange" in patch.appliedFields)
+        }
+
+        val auto = patchRawDevelopmentProfile(
+            "X-T5", base, JsonObject(mapOf("dynamicRange" to JsonPrimitive("dr-auto"))),
+        )
+        assertContentEquals(captures[2], auto.bytes)
+        assertTrue("dynamicRange" in auto.preservedFields)
+    }
+
     private fun profileFixtures(kind: String): List<ByteArray> =
-        checkNotNull(javaClass.getResource("/camera/raw/x-t5-vision3-d185-$kind.b64"))
+        capturedProfiles("x-t5-vision3-d185-$kind")
+
+    private fun capturedProfiles(name: String): List<ByteArray> =
+        checkNotNull(javaClass.getResource("/camera/raw/$name.b64"))
             .readText()
             .lineSequence()
             .filter { it.isNotBlank() }
