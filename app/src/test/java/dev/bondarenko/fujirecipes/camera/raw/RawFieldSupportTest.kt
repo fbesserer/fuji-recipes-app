@@ -54,7 +54,10 @@ class RawFieldSupportTest {
         val films = fields.getValue("filmSimulation") as EnumFieldDef
         val whiteBalance = fields.getValue("whiteBalance") as EnumFieldDef
 
-        assertEquals(setOf("provia", "velvia", "nostalgic-negative"), films.options.map { it.id }.toSet())
+        assertEquals(
+            setOf("provia", "velvia", "nostalgic-negative", "astia", "classic-chrome", "reala-ace", "acros"),
+            films.options.map { it.id }.toSet(),
+        )
         assertEquals(setOf("fluorescent-1", "daylight"), whiteBalance.options.map { it.id }.toSet())
         val dynamicRange = fields.getValue("dynamicRange") as EnumFieldDef
         assertEquals(setOf("dr100", "dr200", "dr-auto"), dynamicRange.options.map { it.id }.toSet())

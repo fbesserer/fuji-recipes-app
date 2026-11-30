@@ -67,7 +67,7 @@ class XT5RawCalibrationTest {
         val base = profileFixtures("read").single()
         val settings = JsonObject(
             mapOf(
-                "filmSimulation" to JsonPrimitive("classic-chrome"),
+                "filmSimulation" to JsonPrimitive("classic-negative"),
                 "whiteBalance" to JsonPrimitive("color-temp"),
                 "wbShiftRed" to JsonPrimitive(7),
                 "grainEffect" to JsonPrimitive("weak"),
@@ -138,6 +138,21 @@ class XT5RawCalibrationTest {
         )
         assertContentEquals(captures[2], auto.bytes)
         assertTrue("dynamicRange" in auto.preservedFields)
+    }
+
+    @Test
+    fun `reproduces the film simulation writes from the rest calibration capture`() {
+        val base = capturedProfiles("x-t5-d185-film-read").single()
+        val captures = capturedProfiles("x-t5-d185-film-writes")
+        val choices = listOf("provia", "provia", "astia", "classic-chrome", "reala-ace", "acros")
+
+        assertEquals(choices.size, captures.size)
+        for ((choice, expected) in choices.zip(captures)) {
+            val settings = JsonObject(mapOf("filmSimulation" to JsonPrimitive(choice)))
+            val patch = patchRawDevelopmentProfile("X-T5", base, settings)
+            assertContentEquals(expected, patch.bytes, choice)
+            assertTrue("filmSimulation" in patch.appliedFields)
+        }
     }
 
     private fun profileFixtures(kind: String): List<ByteArray> =
