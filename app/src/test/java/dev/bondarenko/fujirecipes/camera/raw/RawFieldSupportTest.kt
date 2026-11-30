@@ -63,12 +63,13 @@ class RawFieldSupportTest {
     }
 
     @Test
-    fun `X-T5 Lab filters DR choices by the original exposure and adapter support`() {
+    fun `X-T5 Lab filters DR choices by the original exposure`() {
         val field = RecipeFields.byId("dynamicRange") as EnumFieldDef
         val recipe = JsonObject(mapOf("dynamicRange" to JsonPrimitive("dr400")))
-        for ((captureDr, effectiveDr) in listOf(null to "dr100", 100 to "dr100", 200 to "dr200", 400 to "dr200")) {
+        for ((captureDr, effectiveDr) in listOf(null to "dr100", 100 to "dr100", 200 to "dr200", 400 to "dr400")) {
             val filtered = rawLabFields("X-T5", listOf(field), recipe, captureDr).single() as EnumFieldDef
-            val expected = setOf("dr-auto", "dr100", effectiveDr)
+            val expected = setOf("dr-auto") + listOf("dr100", "dr200", "dr400")
+                .takeWhile { it != effectiveDr } + effectiveDr
             assertEquals(expected, filtered.options.map { it.id }.toSet())
             assertEquals(JsonPrimitive(effectiveDr), limitRawDynamicRange("X-T5", captureDr, recipe)["dynamicRange"])
         }
