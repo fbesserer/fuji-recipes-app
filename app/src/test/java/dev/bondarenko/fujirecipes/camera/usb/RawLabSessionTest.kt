@@ -112,9 +112,11 @@ class RawLabSessionTest {
         val lab = RawLabSession()
         val directory = createTempDirectory("raw-lab-test").toFile()
         try {
+            val dr400 = directory.xt5Raf(400)
             val dr200 = directory.xt5Raf(200)
             val dr100 = directory.xt5Raf(100)
-            val request = settingsWith("dynamicRange", "dr200")
+            val request = settingsWith("dynamicRange", "dr400")
+            lab.render(session, dr400, request, directory.resolve("dr400.jpg"))
             lab.render(session, dr200, request, directory.resolve("a.jpg"))
             lab.render(session, dr200, request, directory.resolve("b.jpg"))
             lab.render(session, dr100, request, directory.resolve("c.jpg"))
@@ -122,10 +124,10 @@ class RawLabSessionTest {
 
             val written = camera.writes.filter { it.property == RAW_PROFILE_PROPERTY }
             val nativeDr = ByteBuffer.wrap(profile).order(ByteOrder.LITTLE_ENDIAN).getInt(0x215)
-            assertEquals(listOf(200, 200, 100, nativeDr), written.map {
+            assertEquals(listOf(400, 200, 200, 100, nativeDr), written.map {
                 ByteBuffer.wrap(it.payload).order(ByteOrder.LITTLE_ENDIAN).getInt(0x215)
             })
-            assertEquals(2, camera.uploadCount)
+            assertEquals(3, camera.uploadCount)
         } finally {
             directory.deleteRecursively()
         }

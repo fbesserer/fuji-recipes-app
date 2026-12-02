@@ -23,7 +23,7 @@ internal fun readXt5CaptureDynamicRange(raf: File): Int? {
 }
 
 internal fun xt5RawDynamicRangeCodes(captureDynamicRange: Int?): Map<String, Int> =
-    XT5_DYNAMIC_RANGE_CODES.filterValues { it <= (captureDynamicRange ?: 100) }
+    RAW_DYNAMIC_RANGE_CODES.filterValues { it <= (captureDynamicRange ?: 100) }
 
 /** Clamps explicit DR requests for development. Auto lets the adapter preserve the native word. */
 internal fun limitRawDynamicRange(

@@ -306,9 +306,8 @@ private val RAW_NOISE_REDUCTION_CODES = mapOf(
 )
 
 
-internal val XT5_DYNAMIC_RANGE_CODES = RAW_DYNAMIC_RANGE_CODES - "dr400"
 internal val XT5_FILM_SIMULATION_CODES = RAW_FILM_SIMULATION_CODES.filterKeys {
-    it in setOf("provia", "velvia", "nostalgic-negative")
+    it in setOf("provia", "velvia", "nostalgic-negative", "astia", "classic-chrome", "reala-ace", "acros")
 }
 internal val XT5_WHITE_BALANCE_CODES = RAW_WHITE_BALANCE_CODES.filterKeys {
     it in setOf("fluorescent-1", "daylight")
@@ -324,7 +323,7 @@ private val XT5_FIELDS = listOf(
             ((ev * 3).roundToInt() * (1000.0 / 3)).roundToInt()
         }
     },
-    NativeProfileField(listOf("dynamicRange"), 6) { XT5_DYNAMIC_RANGE_CODES[it.string("dynamicRange")] },
+    NativeProfileField(listOf("dynamicRange"), 6) { RAW_DYNAMIC_RANGE_CODES[it.string("dynamicRange")] },
     NativeProfileField(listOf("filmSimulation"), 8) { XT5_FILM_SIMULATION_CODES[it.filmSimulation] },
     NativeProfileField(listOf("grainEffect", "grainSize"), 9) {
         XT5_GRAIN_CODES[(it.string("grainEffect") ?: "off") to (it.string("grainSize") ?: "small")]

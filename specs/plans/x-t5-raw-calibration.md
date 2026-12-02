@@ -117,11 +117,21 @@ three conversions wrote a 629-byte profile and accepted trigger 1. The
 DR100 profiles were identical. The only difference for DR200 was the
 word at `0x215` (100 to 200, little-endian). The `-dr-read` and `-dr`
 fixtures contain the native read and three conversion profiles.
-The X-T5 Lab offers DR100 and DR200; Auto preserves the native value.
-DR400 was unavailable for this RAF and remains unverified.
+DR400 was unavailable for this DR200 RAF.
 
-The Lab caps explicit DR choices at the intersection of the original
-capture DR and the values verified for the X-T5 adapter. It reads
+### DR400 follow-up
+
+The capture used `DSCF0318.RAF` at ISO 1600 and fixed DR400, X-T5
+firmware 4.32, and X RAW Studio 1.28.0. With D-Range Priority off,
+X RAW Studio exported Provia JPEGs at DR100, DR200, DR400, then DR100.
+The four 629-byte writes and trigger 1 received response `0x2001`.
+The DR100 writes are identical. The only changes are in the 32-bit
+little-endian field at `0x215`, which contains 100, 200, or 400.
+The recorded 625-byte reads after each export match the corresponding
+write without its final zero word. The `x-t5-d185-dr400-*` fixtures
+contain the DR400 read and the four writes in order.
+
+The Lab offers DR100, DR200 and DR400 up to the original capture DR. It reads
 `DevelopmentDynamicRange` (Fujifilm MakerNote `0x1403`) from the JPEG
 embedded in the RAF, including captures made with DR Auto. The ISO limits
 in the X-T5 manual apply to shooting. In the X RAW Studio comparison,
@@ -132,14 +142,24 @@ The menu and camera render both use this limit. An explicit recipe
 request above the limit is reduced for that RAF and the Lab indicates
 the adjustment. The recipe retains its original value for other RAFs.
 If the capture DR cannot be read, the app offers explicit DR100 and
-Auto (preserve the native profile word). DR400 writes and D-Range
-Priority captures still need hardware verification.
+Auto (preserve the native profile word). D-Range Priority captures still need hardware verification.
+
+### Film simulation follow-up
+
+The rest calibration capture used `DSCF0318.RAF` with DR100 selected in
+X RAW Studio. The two Provia writes were identical. Astia (3), Classic
+Chrome (11), Reala Ace (20), and Acros (12) changed only the film word
+at `0x21d`. The `x-t5-d185-film-*` fixtures contain the Provia read and
+all six writes. A separate Acros export with WC +6 and MG −6 changed
+two words. Individual axis probes are still needed to assign the words
+to their controls and verify the encoding.
 
 Other film and white balance modes, Kelvin, Weak/Small
 grain, weak Color Chrome values, and other High ISO NR values still need
 evidence. The adapter preserves the camera's corresponding values.
 Test the expanded adapter on Android with the DR200 reference and the same
-RAF, and compare the saved JPEG with the Windows DR200 conversion.
+RAF, and compare the saved JPEG with the Windows DR200 conversion. Repeat
+with `DSCF0318.RAF` and the Windows DR400 reference.
 
 ## Capturing further calibration data
 
