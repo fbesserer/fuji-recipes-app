@@ -176,8 +176,8 @@ with `DSCF0318.RAF` and the Windows DR400 reference.
    Keep full USB captures local because they can contain the uploaded photo.
 3. Compare repeat baselines before attributing changes to settings. For
    625-byte captures of the same layout and identifier, run this from the
-   repository in the devcontainer:
-   
+   repository:
+
    ```sh
    python3 scripts/compare-d185.py baseline.bin baseline-repeat.bin film-velvia.bin
    ```
