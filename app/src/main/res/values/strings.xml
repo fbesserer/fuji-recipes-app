@@ -137,6 +137,11 @@
 
     <!-- RAW development lab (FEAT-016) -->
     <string name="lab_title">Lab</string>
+    <string name="lab_start_folder_title">Start folder for RAF files</string>
+    <string name="lab_start_folder_body">Choose where the RAW Lab file picker should start each time you open a RAF.</string>
+    <string name="lab_start_folder_choose">Choose folder</string>
+    <string name="lab_start_folder_skip">Skip</string>
+    <string name="lab_start_folder_save_failed">The start folder could not be saved.</string>
     <string name="lab_empty_title">Develop RAW files</string>
     <string name="lab_empty_body">Choose one or more RAFs from this phone to develop with the camera.</string>
     <string name="lab_camera_busy">The camera is busy writing to a custom slot. Rendering can start once that finishes.</string>

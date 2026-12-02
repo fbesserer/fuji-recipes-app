@@ -86,6 +86,7 @@ class UiPreferences(
         val ShowRating = booleanPreferencesKey("ui.show_rating")
         val PinnedNavIds = stringPreferencesKey("ui.pinned_nav_ids")
         val RailPinnedNavIds = stringPreferencesKey("ui.rail_pinned_nav_ids")
+        val RawLabStartFolder = stringPreferencesKey("ui.raw_lab_start_folder")
     }
 
     val preferences: Flow<StoredUiPreferences> = dataStore.data.map { prefs ->
@@ -100,6 +101,13 @@ class UiPreferences(
                 prefs[Keys.RailPinnedNavIds] ?: prefs[Keys.PinnedNavIds], NavDestinationId.MAX_RAIL_PINNED,
             ),
         )
+    }
+
+    /** Null is the first use. An empty value means the user chose the system default. */
+    val rawLabStartFolder: Flow<String?> = dataStore.data.map { it[Keys.RawLabStartFolder] }
+
+    suspend fun setRawLabStartFolder(uri: String?) {
+        dataStore.edit { it[Keys.RawLabStartFolder] = uri.orEmpty() }
     }
 
     suspend fun setPinnedNavIds(ids: List<NavDestinationId>, forRail: Boolean = false) {
