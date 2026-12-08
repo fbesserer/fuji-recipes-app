@@ -86,9 +86,6 @@ fun RawLabRouteContent(
     ) { uri ->
         if (uri == null) viewModel.cancelSave() else viewModel.saveJpeg(uri)
     }
-    val saveBatch = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri == null) viewModel.cancelSave() else viewModel.saveBatch(uri)
-    }
 
     RawLabScreen(
         state = state,
@@ -109,12 +106,8 @@ fun RawLabRouteContent(
     // a full-resolution frame first, and there is nothing to write until that lands.
     LaunchedEffect(state.saveTicket) {
         if (state.saveTicket != null) {
-            if (state.lab.sources.size > 1) {
-                saveBatch.launch(null)
-            } else {
-                val name = state.lab.rafName.substringBeforeLast('.').ifEmpty { "developed" }
-                saveJpeg.launch("$name.jpg")
-            }
+            val name = state.lab.rafName.substringBeforeLast('.').ifEmpty { "developed" }
+            saveJpeg.launch("$name.jpg")
             viewModel.clearSaveTicket()
         }
     }

@@ -1,8 +1,10 @@
 package dev.bondarenko.fujirecipes.ui.lab
 
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.net.Uri
-import android.provider.DocumentsContract
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
@@ -301,7 +303,7 @@ class RawLabViewModel(
         val current = workspace.current
         if (isExportBusy || !current.canRender) return
         if (current.sources.size > 1) {
-            if (isUsbConnected()) issueSaveTicket()
+            if (isUsbConnected()) saveBatch(current)
             else transient.update { it.copy(message = "Connect the camera to export the batch.") }
             return
         }
@@ -426,18 +428,12 @@ class RawLabViewModel(
         transient.update { it.copy(isSavePickerOpen = false) }
     }
 
-    fun saveBatch(destination: Uri) {
-        closeSavePicker()
-        val current = workspace.current
-        if (current.sources.size < 2 || !current.canRender) return
+    private fun saveBatch(current: RawLabState) {
         transient.update { it.copy(isSaving = true, saveWhenRendered = true, message = null) }
         viewModelScope.launch {
             var saved = 0
             var failure: String? = null
             try {
-                val folder = DocumentsContract.buildDocumentUriUsingTree(
-                    destination, DocumentsContract.getTreeDocumentId(destination),
-                )
                 for (source in current.sources) {
                     transient.update { it.copy(batchExportPosition = saved + 1) }
                     workspace.update { it.renderStarted() }
@@ -452,17 +448,7 @@ class RawLabViewModel(
                         withContext(Dispatchers.IO) {
                             result.preserveRawLabOrientation(source.originalGeometry)
                             val name = source.name.substringBeforeLast('.').ifEmpty { "developed" }
-                            val document = DocumentsContract.createDocument(
-                                contentResolver, folder, "image/jpeg", "$name.jpg",
-                            ) ?: error("The JPEG could not be created.")
-                            try {
-                                contentResolver.openOutputStream(document)?.use { sink ->
-                                    result.jpeg.inputStream().use { it.copyTo(sink) }
-                                } ?: error("The JPEG could not be written.")
-                            } catch (error: Exception) {
-                                runCatching { DocumentsContract.deleteDocument(contentResolver, document) }
-                                throw error
-                            }
+                            saveBatchJpeg(result.jpeg, "$name.jpg")
                         }
                         saved++
                     } finally {
@@ -481,12 +467,37 @@ class RawLabViewModel(
                         isSaving = false,
                         saveWhenRendered = false,
                         batchExportPosition = null,
-                        message = "$saved/${current.sources.size} JPEGs saved" +
+                        message = "$saved/${current.sources.size} JPEGs saved to Fuji Recipes" +
                             (failure?.let { reason -> ". $reason" } ?: ""),
                     )
                 }
             }
             maybeAutoRender()
+        }
+    }
+
+    private fun saveBatchJpeg(jpeg: File, filename: String) {
+        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Fuji Recipes")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val destination = contentResolver.insert(collection, values)
+            ?: error("The JPEG could not be created.")
+        try {
+            val sink = contentResolver.openOutputStream(destination)
+                ?: error("The JPEG could not be written.")
+            sink.use { output -> jpeg.inputStream().use { it.copyTo(output) } }
+
+            val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            check(contentResolver.update(destination, published, null, null) == 1) {
+                "The JPEG could not be added to the gallery."
+            }
+        } catch (error: Exception) {
+            runCatching { contentResolver.delete(destination, null, null) }
+            throw error
         }
     }
 
