@@ -142,6 +142,14 @@
     <string name="lab_start_folder_choose">Choose folder</string>
     <string name="lab_start_folder_skip">Skip</string>
     <string name="lab_start_folder_save_failed">The start folder could not be saved.</string>
+    <string name="lab_change_folder_title">Change the RAW Lab start folder?</string>
+    <string name="lab_change_folder_body">You selected a file outside the start folder. Choose the folder you want RAW Lab to open next time.</string>
+    <string name="lab_start_folder_keep">Keep current folder</string>
+    <string name="lab_start_folder_dont_ask">Don’t show again</string>
+    <string name="lab_start_folder_empty">No RAF files in this folder.</string>
+    <string name="lab_action_open_selected">Open selected</string>
+    <string name="lab_action_browse_files">Browse files</string>
+    <string name="settings_lab_start_folder_subtitle">Change where RAW Lab looks for RAF files first.</string>
     <string name="lab_empty_title">Develop RAW files</string>
     <string name="lab_empty_body">Choose one or more RAFs from this phone to develop with the camera.</string>
     <string name="lab_camera_busy">The camera is busy writing to a custom slot. Rendering can start once that finishes.</string>

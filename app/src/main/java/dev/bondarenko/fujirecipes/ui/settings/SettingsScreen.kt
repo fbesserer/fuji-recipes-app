@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bondarenko.fujirecipes.BuildConfig
@@ -49,6 +50,7 @@ import dev.bondarenko.fujirecipes.core.settings.NavDestinationId
 import dev.bondarenko.fujirecipes.core.settings.RecipeViewMode
 import dev.bondarenko.fujirecipes.core.settings.StoredUiPreferences
 import dev.bondarenko.fujirecipes.ui.common.SectionHeader
+import dev.bondarenko.fujirecipes.ui.lab.rememberRawLabFolderChooser
 import dev.bondarenko.fujirecipes.ui.shell.icon
 import dev.bondarenko.fujirecipes.ui.shell.moreSubtitleRes
 import dev.bondarenko.fujirecipes.ui.shell.moreTitleRes
@@ -408,6 +410,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onChooseRawLabFolder: () -> Unit = {},
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         TopAppBar(
@@ -474,6 +477,20 @@ fun SettingsScreen(
                 checked = preferences.showRating,
                 onCheckedChange = onToggleShowRating,
             )
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
+
+            SectionHeader(stringResource(R.string.lab_title))
+
+            SettingsCard(
+                title = stringResource(R.string.lab_start_folder_title),
+                subtitle = stringResource(R.string.settings_lab_start_folder_subtitle),
+                icon = NavDestinationId.LAB.icon,
+                onClick = onChooseRawLabFolder,
+                showChevron = true,
+            )
         }
     }
 }
@@ -483,6 +500,8 @@ fun SettingsRouteContent(onBack: () -> Unit, contentPadding: PaddingValues) {
     val container = (LocalContext.current.applicationContext as FujiRecipesApp).container
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container))
     val preferences by viewModel.state.collectAsStateWithLifecycle()
+    val folder by container.uiPreferences.rawLabStartFolder.collectAsStateWithLifecycle(initialValue = null)
+    val chooseFolder = rememberRawLabFolderChooser(container.uiPreferences)
 
     SettingsScreen(
         preferences = preferences,
@@ -493,6 +512,7 @@ fun SettingsRouteContent(onBack: () -> Unit, contentPadding: PaddingValues) {
         onToggleShowRating = viewModel::onToggleShowRating,
         onBack = onBack,
         contentPadding = contentPadding,
+        onChooseRawLabFolder = { chooseFolder(folder?.takeIf(String::isNotEmpty)?.toUri()) },
     )
 }
 

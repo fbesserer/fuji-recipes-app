@@ -86,6 +86,7 @@ class UiPreferences(
         val ShowRating = booleanPreferencesKey("ui.show_rating")
         val PinnedNavIds = stringPreferencesKey("ui.pinned_nav_ids")
         val RailPinnedNavIds = stringPreferencesKey("ui.rail_pinned_nav_ids")
+        val RawLabFolderPrompt = booleanPreferencesKey("ui.raw_lab_folder_prompt")
         val RawLabStartFolder = stringPreferencesKey("ui.raw_lab_start_folder")
     }
 
@@ -105,6 +106,12 @@ class UiPreferences(
 
     /** Null is the first use. An empty value means the user chose the system default. */
     val rawLabStartFolder: Flow<String?> = dataStore.data.map { it[Keys.RawLabStartFolder] }
+
+    val rawLabFolderPrompt: Flow<Boolean> = dataStore.data.map { it[Keys.RawLabFolderPrompt] ?: true }
+
+    suspend fun disableRawLabFolderPrompt() {
+        dataStore.edit { it[Keys.RawLabFolderPrompt] = false }
+    }
 
     suspend fun setRawLabStartFolder(uri: String?) {
         dataStore.edit { it[Keys.RawLabStartFolder] = uri.orEmpty() }

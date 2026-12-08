@@ -1,7 +1,5 @@
 package dev.bondarenko.fujirecipes.ui.lab
 
-import android.net.Uri
-import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,23 +24,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bondarenko.fujirecipes.FujiRecipesApp
 import dev.bondarenko.fujirecipes.R
 import dev.bondarenko.fujirecipes.core.share.ShareFile
 import dev.bondarenko.fujirecipes.data.model.Recipe
-import java.io.IOException
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 /**
  * The lab, wired up.
@@ -161,86 +153,6 @@ fun RawLabRouteContent(
                 }
             },
         )
-    }
-}
-
-@Composable
-private fun rememberRawLabFilePicker(onFilesPicked: (List<Uri>) -> Unit): () -> Unit {
-    val context = LocalContext.current
-    val preferences = (context.applicationContext as FujiRecipesApp).container.uiPreferences
-    val scope = rememberCoroutineScope()
-    var showFolderPrompt by rememberSaveable { mutableStateOf(false) }
-    var opening by remember { mutableStateOf(false) }
-    val openDocuments = remember { ActivityResultContracts.OpenMultipleDocuments() }
-    val chooseRaf = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uris = openDocuments.parseResult(result.resultCode, result.data)
-        if (uris.isNotEmpty()) onFilesPicked(uris)
-    }
-
-    fun openFilePicker(folder: Uri?) {
-        val intent = openDocuments.createIntent(context, arrayOf("*/*"))
-        if (folder != null) intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, folder)
-        chooseRaf.launch(intent)
-    }
-
-    fun finishSetup(folder: Uri?) {
-        showFolderPrompt = false
-        opening = true
-        scope.launch {
-            try {
-                preferences.setRawLabStartFolder(folder?.toString())
-            } catch (_: IOException) {
-                Toast.makeText(context, R.string.lab_start_folder_save_failed, Toast.LENGTH_SHORT).show()
-            } finally {
-                opening = false
-            }
-            openFilePicker(folder)
-        }
-    }
-
-    val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if (tree != null) {
-            // This URI is only a navigation hint. The app reads RAFs through the document picker.
-            val folder = DocumentsContract.buildDocumentUri(
-                checkNotNull(tree.authority), DocumentsContract.getTreeDocumentId(tree),
-            )
-            finishSetup(folder)
-        }
-    }
-
-    if (showFolderPrompt) {
-        AlertDialog(
-            onDismissRequest = { showFolderPrompt = false },
-            title = { Text(stringResource(R.string.lab_start_folder_title)) },
-            text = { Text(stringResource(R.string.lab_start_folder_body)) },
-            confirmButton = {
-                TextButton(onClick = { chooseFolder.launch(null) }) {
-                    Text(stringResource(R.string.lab_start_folder_choose))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { finishSetup(null) }) {
-                    Text(stringResource(R.string.lab_start_folder_skip))
-                }
-            },
-        )
-    }
-
-    return {
-        if (!opening) {
-            opening = true
-            scope.launch {
-                val savedFolder = try {
-                    preferences.rawLabStartFolder.first()
-                } catch (_: IOException) {
-                    ""
-                } finally {
-                    opening = false
-                }
-                if (savedFolder == null) showFolderPrompt = true
-                else openFilePicker(savedFolder.takeIf { it.isNotEmpty() }?.toUri())
-            }
-        }
     }
 }
 
